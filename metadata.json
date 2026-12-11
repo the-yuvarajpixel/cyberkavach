@@ -1,0 +1,6 @@
+{
+  "name": "CYBERKAVACH",
+  "description": "AI-powered digital fraud detection and prevention platform protecting individuals from phishing URLs, scam messages, fraudulent QR codes, and digital payment scams with explainable multilingual security warnings.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

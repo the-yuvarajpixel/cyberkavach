@@ -1,0 +1,227 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'yuvimyuvarajyuva@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && lang in ['en', 'hi', 'ta', 'te', 'bn', 'mr'];
+    }
+
+    function isValidRiskLevel(level) {
+      return level is string && level in ['Safe', 'Low', 'Medium', 'High', 'Critical'];
+    }
+
+    function isValidCategory(cat) {
+      return cat is string && cat in [
+        'Phishing URL',
+        'Scam SMS / Email',
+        'QR / UPI Fraud',
+        'Impersonation Call',
+        'Fake Job / Investment'
+      ];
+    }
+
+    function isValidReportStatus(status) {
+      return status is string && status in ['pending_review', 'verified_threat', 'dismissed'];
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'preferredLanguage', 'largeTextMode', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'preferredLanguage', 'largeTextMode', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isValidLanguage(data.preferredLanguage)
+        && data.largeTextMode is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserScan(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'scanType', 'previewSnippet', 'riskScore', 'riskLevel', 'scamType', 'language', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'scanType', 'previewSnippet', 'riskScore', 'riskLevel', 'scamType', 'language', 'createdAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && data.scanType is string && data.scanType in ['message', 'url', 'qr']
+        && data.previewSnippet is string && data.previewSnippet.size() >= 1 && data.previewSnippet.size() <= 240
+        && data.riskScore is int && data.riskScore >= 0 && data.riskScore <= 100
+        && isValidRiskLevel(data.riskLevel)
+        && data.scamType is string && data.scamType.size() >= 1 && data.scamType.size() <= 120
+        && isValidLanguage(data.language)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidScamReport(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'indicator', 'description', 'riskLevel',
+          'status', 'visibility', 'reporterId', 'reporterAlias',
+          'confirmCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'category', 'indicator', 'description', 'riskLevel',
+          'status', 'visibility', 'reporterId', 'reporterAlias',
+          'confirmCount', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 5 && data.title.size() <= 120
+        && isValidCategory(data.category)
+        && data.indicator is string && data.indicator.size() >= 4 && data.indicator.size() <= 280
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 600
+        && isValidRiskLevel(data.riskLevel)
+        && isValidReportStatus(data.status)
+        && data.visibility is string && data.visibility == 'public'
+        && data.reporterId is string && isValidId(data.reporterId)
+        && data.reporterAlias is string && data.reporterAlias.size() >= 1 && data.reporterAlias.size() <= 60
+        && data.confirmCount is int && data.confirmCount >= 1 && data.confirmCount <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConfirmation(data, reportId, confirmationId) {
+      return data.keys().hasAll(['userId', 'reportId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'reportId', 'createdAt'])
+        && data.userId is string && data.userId == request.auth.uid && data.userId == confirmationId
+        && data.reportId is string && data.reportId == reportId
+        && data.createdAt is timestamp;
+    }
+
+    // --- Admin Registry (Read-only for self/admin, managed out of band) ---
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // --- User Profiles (Strict PII Isolation) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'preferredLanguage', 'largeTextMode', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // --- Private User Scan History Subcollection ---
+      match /scans/{scanId} {
+        allow get: if isValidId(userId) && isValidId(scanId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(scanId)
+          && isOwner(userId)
+          && isValidUserScan(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(scanId) && isOwner(userId);
+      }
+    }
+
+    // --- Public Sanitized Community Scam Reports ---
+    match /scamReports/{reportId} {
+      allow get: if isValidId(reportId)
+        && (resource.data.visibility == 'public' || isAdmin());
+      allow list: if resource.data.visibility == 'public'
+        || (isVerifiedUser() && resource.data.reporterId == request.auth.uid)
+        || isAdmin();
+      allow create: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidScamReport(incoming())
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'pending_review'
+        && incoming().confirmCount == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId)
+        && isVerifiedUser()
+        && isValidScamReport(incoming())
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Admin Moderation Override
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'riskLevel', 'updatedAt'])
+          )
+          ||
+          // Action 2: Atomic Community Sighting Confirmation (Blocked once dismissed)
+          (
+            existing().status != 'dismissed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['confirmCount', 'updatedAt'])
+            && incoming().confirmCount == existing().confirmCount + 1
+            && !exists(/databases/$(database)/documents/scamReports/$(reportId)/confirmations/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/scamReports/$(reportId)/confirmations/$(request.auth.uid))
+          )
+        );
+      allow delete: if isValidId(reportId) && isAdmin();
+
+      // --- Atomic Sighting Confirmations Subcollection ---
+      match /confirmations/{confirmationId} {
+        allow get: if isValidId(reportId) && isValidId(confirmationId)
+          && isVerifiedUser() && confirmationId == request.auth.uid;
+        allow list: if false;
+        allow create: if isValidId(reportId)
+          && isValidId(confirmationId)
+          && isVerifiedUser()
+          && isValidConfirmation(incoming(), reportId, confirmationId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/scamReports/$(reportId))
+          && getAfter(/databases/$(database)/documents/scamReports/$(reportId)).data.confirmCount
+             == get(/databases/$(database)/documents/scamReports/$(reportId)).data.confirmCount + 1;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

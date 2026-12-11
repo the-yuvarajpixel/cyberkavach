@@ -1,0 +1,189 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user preferences and profile metadata isolated to the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "hi", "ta", "te", "bn", "mr"]
+        },
+        "largeTextMode": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "preferredLanguage", "largeTextMode", "createdAt", "updatedAt"]
+    },
+    "UserScanRecord": {
+      "title": "UserScanRecord",
+      "description": "Privacy-redacted personal scan history entry belonging to a single user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scanType": {
+          "type": "string",
+          "enum": ["message", "url", "qr"]
+        },
+        "previewSnippet": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "riskScore": {
+          "type": "integer"
+        },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["Safe", "Low", "Medium", "High", "Critical"]
+        },
+        "scamType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "hi", "ta", "te", "bn", "mr"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "scanType", "previewSnippet", "riskScore", "riskLevel", "scamType", "language", "createdAt"]
+    },
+    "CommunityScamReport": {
+      "title": "CommunityScamReport",
+      "description": "Sanitized, non-PII community scam advisory submitted for public protection and verification.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Phishing URL", "Scam SMS / Email", "QR / UPI Fraud", "Impersonation Call", "Fake Job / Investment"]
+        },
+        "indicator": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 280
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 600
+        },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["Safe", "Low", "Medium", "High", "Critical"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending_review", "verified_threat", "dismissed"]
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public"]
+        },
+        "reporterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterAlias": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "confirmCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "category", "indicator", "description", "riskLevel", "status", "visibility", "reporterId", "reporterAlias", "confirmCount", "createdAt", "updatedAt"]
+    },
+    "ReportConfirmation": {
+      "title": "ReportConfirmation",
+      "description": "Per-user atomic confirmation record preventing duplicate sighting votes on a community scam report.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "reportId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user settings and profile document containing PII."
+    },
+    "/users/{userId}/scans/{scanId}": {
+      "schema": { "$ref": "#/entities/UserScanRecord" },
+      "description": "Owner-only redacted scan history records."
+    },
+    "/scamReports/{reportId}": {
+      "schema": { "$ref": "#/entities/CommunityScamReport" },
+      "description": "Publicly readable, sanitized community scam advisories with admin verification."
+    },
+    "/scamReports/{reportId}/confirmations/{confirmationId}": {
+      "schema": { "$ref": "#/entities/ReportConfirmation" },
+      "description": "Atomic sighting confirmation documents keyed by user UID."
+    }
+  }
+}

@@ -1,0 +1,310 @@
+import express from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import dotenv from 'dotenv';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import {
+  analyzeMessageHeuristics,
+  analyzeQrPayload,
+  analyzeUrlHeuristics,
+  classifyRiskLevel,
+  mergeAiAndHeuristicScores,
+  type ScanType,
+} from './src/utils/threatEngine.ts';
+import { redactSensitiveInfo } from './src/utils/privacy.ts';
+
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  en: 'English',
+  hi: 'Hindi (हिन्दी)',
+  ta: 'Tamil (தமிழ்)',
+  te: 'Telugu (తెలుగు)',
+  bn: 'Bengali (বাংলা)',
+  mr: 'Marathi (मराठी)',
+};
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return null;
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+async function createServer() {
+  const app = express();
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ status: 'ok' });
+  });
+
+  app.post('/api/analyze', async (req, res) => {
+    try {
+      const { scanType, content, language = 'en', redactPii = true } = req.body as {
+        scanType?: ScanType;
+        content?: string;
+        language?: string;
+        redactPii?: boolean;
+      };
+
+      if (!scanType || !['message', 'url', 'qr'].includes(scanType)) {
+        res.status(400).json({ error: 'Invalid scanType. Must be message, url, or qr.' });
+        return;
+      }
+
+      if (typeof content !== 'string' || content.trim().length < 3) {
+        res.status(400).json({ error: 'Please provide content to inspect (at least 3 characters).' });
+        return;
+      }
+
+      const trimmedContent = content.trim().slice(0, 4000);
+      const redaction = redactPii
+        ? redactSensitiveInfo(trimmedContent)
+        : { redactedText: trimmedContent, redactionCount: 0, detectedTypes: [] as string[] };
+      const sanitizedContent = redaction.redactedText;
+
+      // 1. Run deterministic heuristic & structural inspection first
+      const urlHeuristic = scanType === 'url' ? analyzeUrlHeuristics(trimmedContent) : undefined;
+      const msgHeuristic = scanType === 'message' ? analyzeMessageHeuristics(trimmedContent) : undefined;
+      const qrHeuristic = scanType === 'qr' ? analyzeQrPayload(trimmedContent) : undefined;
+
+      const heuristicScore =
+        urlHeuristic?.riskScore ?? msgHeuristic?.riskScore ?? qrHeuristic?.riskScore ?? 0;
+      const heuristicSignals =
+        urlHeuristic?.signals ?? msgHeuristic?.signals ?? qrHeuristic?.signals ?? [];
+
+      const targetLanguage = LANGUAGE_NAMES[language] ?? 'English';
+
+      // 2. Call Gemini 4 Hydrogen for Explainable AI & Multilingual Safety Guidance
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error:
+            'AI explanation service is unavailable because GEMINI_API_KEY is not configured. Showing local rule-based structural analysis only.',
+          heuristicFallback: {
+            scanType,
+            riskScore: heuristicScore,
+            riskLevel: classifyRiskLevel(heuristicScore),
+            heuristicSignals,
+            urlHeuristic,
+            msgHeuristic,
+            qrHeuristic,
+            redaction,
+          },
+        });
+        return;
+      }
+
+      const systemInstruction = `You are CYBERKAVACH, a calm, trustworthy, privacy-first cybersecurity analyst built to protect everyday people, students, and elderly citizens from digital financial fraud, phishing links, fake SMS/WhatsApp/email scams, and fraudulent UPI/QR codes.
+Write ALL user-facing text fields strictly in ${targetLanguage}.
+Use clear, plain, jargon-free language that a non-technical or elderly person can understand immediately.
+Never exaggerate safe content as dangerous, and never downplay phishing, fake KYC, fake refund QR codes (upi://pay), or OTP requests.
+Remember: scanning a UPI payment QR code (upi://pay) ALWAYS sends money out of the user's account; it can NEVER be used to receive a refund or prize.`;
+
+      const prompt = `Analyze the following ${scanType.toUpperCase()} submission for fraud, phishing, or social engineering risk.
+
+Submitted content (PII redacted where applicable):
+"""
+${sanitizedContent}
+"""
+
+Local rule-based inspection signals already detected (heuristic risk score: ${heuristicScore}/100):
+${JSON.stringify(heuristicSignals.map((s) => ({ title: s.title, detail: s.detail, severity: s.severity })), null, 2)}
+
+${qrHeuristic?.upiDetails ? `Parsed UPI QR fields: ${JSON.stringify(qrHeuristic.upiDetails)}` : ''}
+${urlHeuristic ? `Parsed URL metadata: hostname=${urlHeuristic.hostname}, protocol=${urlHeuristic.protocol}, trusted=${urlHeuristic.isTrustedDomain}` : ''}
+
+Respond in valid JSON strictly matching the schema. All explanations, redFlags, scamType, verdictHeadline, summary, and recommendedActions MUST be written in ${targetLanguage}.`;
+
+      const responseSchema = {
+        type: Type.OBJECT,
+        properties: {
+          aiRiskScore: {
+            type: Type.INTEGER,
+            description: 'Fraud/phishing risk score from 0 (completely safe) to 100 (confirmed scam/critical threat).',
+          },
+          scamType: {
+            type: Type.STRING,
+            description: 'Short category label in the target language (e.g. "Phishing Link", "Fake KYC Scam", "UPI Refund Fraud", "Safe Official Link").',
+          },
+          verdictHeadline: {
+            type: Type.STRING,
+            description: 'Clear, direct 4-10 word warning or reassurance headline in the target language.',
+          },
+          summary: {
+            type: Type.STRING,
+            description: '2-3 plain-language sentences in the target language explaining why this was flagged or cleared.',
+          },
+          confidence: {
+            type: Type.STRING,
+            description: 'Must be one of: High, Medium, Low',
+          },
+          redFlags: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                title: { type: Type.STRING },
+                explanation: { type: Type.STRING },
+                severity: {
+                  type: Type.STRING,
+                  description: 'One of: info, low, medium, high, critical',
+                },
+              },
+              required: ['title', 'explanation', 'severity'],
+            },
+            description: '2 to 4 specific explainable AI reasons supporting the verdict in the target language.',
+          },
+          recommendedActions: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: '3 to 4 concrete, actionable steps the user should take next, in the target language.',
+          },
+        },
+        required: [
+          'aiRiskScore',
+          'scamType',
+          'verdictHeadline',
+          'summary',
+          'confidence',
+          'redFlags',
+          'recommendedActions',
+        ],
+      };
+
+      const callModelWithTimeout = async (
+        model: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite',
+        timeoutMs: number
+      ) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          return await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              abortSignal: controller.signal,
+              systemInstruction,
+              thinkingConfig: {
+                thinkingLevel:
+                  model === 'gemini-4-hydrogen' ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
+              },
+              responseMimeType: 'application/json',
+              responseSchema,
+            },
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+
+      let aiResponse;
+      try {
+        aiResponse = await callModelWithTimeout('gemini-4-hydrogen', 9000);
+      } catch (primaryErr: unknown) {
+        const msg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
+        const isTransient =
+          msg.includes('503') ||
+          msg.includes('UNAVAILABLE') ||
+          msg.includes('high demand') ||
+          msg.includes('aborted') ||
+          msg.includes('timeout');
+        if (!isTransient) {
+          throw primaryErr;
+        }
+        // Exponential backoff pause then failover to low-latency Gemini 3.5 Flash Lite
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        aiResponse = await callModelWithTimeout('gemini-3.5-flash-lite', 9000);
+      }
+
+      const rawText = (aiResponse.text ?? '').trim();
+      const parsedAi = JSON.parse(rawText) as {
+        aiRiskScore: number;
+        scamType: string;
+        verdictHeadline: string;
+        summary: string;
+        confidence: string;
+        redFlags: Array<{ title: string; explanation: string; severity: string }>;
+        recommendedActions: string[];
+      };
+
+      const finalScore = mergeAiAndHeuristicScores(heuristicScore, parsedAi.aiRiskScore);
+      const riskLevel = classifyRiskLevel(finalScore);
+
+      res.json({
+        scanType,
+        language,
+        riskScore: finalScore,
+        heuristicScore,
+        aiRiskScore: Math.max(0, Math.min(100, Math.round(parsedAi.aiRiskScore))),
+        riskLevel,
+        scamType: parsedAi.scamType,
+        verdictHeadline: parsedAi.verdictHeadline,
+        summary: parsedAi.summary,
+        confidence: ['High', 'Medium', 'Low'].includes(parsedAi.confidence)
+          ? parsedAi.confidence
+          : 'High',
+        redFlags: parsedAi.redFlags.slice(0, 5),
+        recommendedActions: parsedAi.recommendedActions.slice(0, 5),
+        heuristicSignals,
+        urlHeuristic,
+        msgHeuristic,
+        qrHeuristic,
+        redaction,
+        analyzedAt: new Date().toISOString(),
+      });
+    } catch (error: unknown) {
+      console.error('Error in /api/analyze:', error);
+      const rawMessage = error instanceof Error ? error.message : 'Unable to complete AI analysis.';
+      let friendlyMessage = 'AI threat explanation is temporarily unavailable. Showing rule-based structural analysis.';
+      if (rawMessage.includes('503') || rawMessage.includes('UNAVAILABLE') || rawMessage.includes('high demand')) {
+        friendlyMessage =
+          'The AI service is experiencing temporary high demand. Rule-based structural checks are shown below—please retry in a moment.';
+      } else if (rawMessage.includes('429') || rawMessage.includes('RESOURCE_EXHAUSTED')) {
+        friendlyMessage =
+          'AI analysis quota limit was reached. Rule-based structural checks are shown below.';
+      } else if (rawMessage.includes('API_KEY_INVALID') || rawMessage.includes('PERMISSION_DENIED')) {
+        friendlyMessage =
+          'AI service authorization failed. Please verify the API key configuration in Settings > Secrets.';
+      }
+      res.status(502).json({
+        error: friendlyMessage,
+      });
+    }
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`CYBERKAVACH server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+createServer();
