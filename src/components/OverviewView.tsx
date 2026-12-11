@@ -30,6 +30,7 @@ import {
   detectQuickCheckTarget,
   filterScanHistory,
 } from '../utils/quickCheckHelpers';
+import heroVaultImg from '../assets/images/cyberkavach_vault_hero_1796992677986.jpg';
 
 interface OverviewViewProps {
   copy: UiCopy;
@@ -44,8 +45,6 @@ interface OverviewViewProps {
   onDeleteHistoryItem: (item: ScanHistoryItem) => void;
   onClearLocalHistory: () => void;
 }
-
-const HERO_IMAGE_PATH = '/src/assets/images/cyberkavach_vault_hero_1796992677986.jpg';
 
 const QUICK_SAMPLES: Array<{ label: string; value: string }> = [
   {
@@ -299,11 +298,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-[#9cb2c9] pt-2 border-t border-slate-100 dark:border-[#1d324c]">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-slate-500 dark:text-[#9cb2c9] pt-2.5 border-t border-slate-100 dark:border-[#1d324c]">
             <span>Explainable AI &amp; Offline Rules</span>
-            <span aria-hidden="true" className="hidden sm:inline">·</span>
-            <span>13 Translation &amp; Regional Languages</span>
-            <span aria-hidden="true" className="hidden sm:inline">·</span>
+            <span>13 Regional &amp; Global Languages</span>
             <span>Automatic PII Masking</span>
           </div>
         </div>
@@ -311,7 +308,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="lg:col-span-5 bg-[#121e2b] relative min-h-[240px] lg:min-h-full">
           {!heroImgFailed ? (
             <img
-              src={HERO_IMAGE_PATH}
+              src={heroVaultImg}
               alt="Precision-machined brushed titanium and sapphire-cobalt CYBERKAVACH protective monolith on dark architectural slate"
               referrerPolicy="no-referrer"
               onError={() => setHeroImgFailed(true)}

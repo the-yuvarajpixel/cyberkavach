@@ -6,6 +6,7 @@ import type { AnalysisReport, SupportedLanguage } from '../types/cyberkavach';
 import { SAMPLE_QR_PAYLOADS, type UiCopy } from '../data/translations';
 import { analyzeDigitalContent } from '../services/cyberkavachService';
 import { RiskReportPanel } from './RiskReportPanel';
+import qrGuideImg from '../assets/images/qr_payment_verify_guide_1796992678879.jpg';
 
 interface QrScannerViewProps {
   language: SupportedLanguage;
@@ -22,8 +23,6 @@ interface QrScannerViewProps {
     riskLevel: AnalysisReport['riskLevel'];
   }) => void;
 }
-
-const QR_GUIDE_IMAGE = '/src/assets/images/qr_payment_verify_guide_1796992678879.jpg';
 
 export const QrScannerView: React.FC<QrScannerViewProps> = ({
   language,
@@ -48,6 +47,7 @@ export const QrScannerView: React.FC<QrScannerViewProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const scanTimerRef = useRef<number | null>(null);
+  const handledPrefillRef = useRef<string | null>(null);
 
   const stopCamera = () => {
     if (scanTimerRef.current !== null) {
@@ -66,12 +66,14 @@ export const QrScannerView: React.FC<QrScannerViewProps> = ({
   }, []);
 
   useEffect(() => {
-    if (prefillPayload) {
+    if (prefillPayload && handledPrefillRef.current !== prefillPayload) {
+      handledPrefillRef.current = prefillPayload;
       setManualPayload(prefillPayload);
       setDecodedPayload(prefillPayload);
       setDecodeError(null);
-      setDecodeStatus('Loaded from Instant Smart Check — ready to inspect without opening.');
+      setDecodeStatus('Loaded from Instant Smart Check — inspecting destination without opening.');
       onClearPrefill?.();
+      void inspectDecodedPayload(prefillPayload);
     }
   }, [prefillPayload, onClearPrefill]);
 
@@ -369,7 +371,7 @@ export const QrScannerView: React.FC<QrScannerViewProps> = ({
           <div className="aspect-[4/3] bg-slate-100 dark:bg-[#0e1d31]">
             {!guideImgFailed ? (
               <img
-                src={QR_GUIDE_IMAGE}
+                src={qrGuideImg}
                 alt="Person calmly inspecting a matte black tabletop QR payment standee at a sunlit cafe counter"
                 referrerPolicy="no-referrer"
                 onError={() => setGuideImgFailed(true)}
@@ -410,6 +412,7 @@ export const QrScannerView: React.FC<QrScannerViewProps> = ({
         <RiskReportPanel
           report={report}
           copy={copy}
+          localOnlyMode={localOnlyMode}
           onRetryAi={() => void inspectDecodedPayload(decodedPayload)}
           onReportToCommunity={() =>
             onPrefillCommunityReport({

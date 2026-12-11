@@ -20,22 +20,23 @@ export interface TranslationLanguageOption {
   label: string;
   nativeLabel: string;
   dir: 'ltr' | 'rtl';
+  bhashiniSupported: boolean;
 }
 
 export const TRANSLATION_LANGUAGES: TranslationLanguageOption[] = [
-  { code: 'en', label: 'English', nativeLabel: 'English', dir: 'ltr' },
-  { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी', dir: 'ltr' },
-  { code: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்', dir: 'ltr' },
-  { code: 'te', label: 'Telugu', nativeLabel: 'తెలుగు', dir: 'ltr' },
-  { code: 'bn', label: 'Bengali', nativeLabel: 'বাংলা', dir: 'ltr' },
-  { code: 'mr', label: 'Marathi', nativeLabel: 'मराठी', dir: 'ltr' },
-  { code: 'kn', label: 'Kannada', nativeLabel: 'ಕನ್ನಡ', dir: 'ltr' },
-  { code: 'ml', label: 'Malayalam', nativeLabel: 'മലയാളം', dir: 'ltr' },
-  { code: 'gu', label: 'Gujarati', nativeLabel: 'ગુજરાતી', dir: 'ltr' },
-  { code: 'pa', label: 'Punjabi', nativeLabel: 'ਪੰਜਾਬੀ', dir: 'ltr' },
-  { code: 'es', label: 'Spanish', nativeLabel: 'Español', dir: 'ltr' },
-  { code: 'fr', label: 'French', nativeLabel: 'Français', dir: 'ltr' },
-  { code: 'ar', label: 'Arabic', nativeLabel: 'العربية', dir: 'rtl' },
+  { code: 'en', label: 'English', nativeLabel: 'English', dir: 'ltr', bhashiniSupported: true },
+  { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी', dir: 'ltr', bhashiniSupported: true },
+  { code: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்', dir: 'ltr', bhashiniSupported: true },
+  { code: 'te', label: 'Telugu', nativeLabel: 'తెలుగు', dir: 'ltr', bhashiniSupported: true },
+  { code: 'bn', label: 'Bengali', nativeLabel: 'বাংলা', dir: 'ltr', bhashiniSupported: true },
+  { code: 'mr', label: 'Marathi', nativeLabel: 'मराठी', dir: 'ltr', bhashiniSupported: true },
+  { code: 'kn', label: 'Kannada', nativeLabel: 'ಕನ್ನಡ', dir: 'ltr', bhashiniSupported: true },
+  { code: 'ml', label: 'Malayalam', nativeLabel: 'മലയാളം', dir: 'ltr', bhashiniSupported: true },
+  { code: 'gu', label: 'Gujarati', nativeLabel: 'ગુજરાતી', dir: 'ltr', bhashiniSupported: true },
+  { code: 'pa', label: 'Punjabi', nativeLabel: 'ਪੰਜਾਬੀ', dir: 'ltr', bhashiniSupported: true },
+  { code: 'es', label: 'Spanish', nativeLabel: 'Español', dir: 'ltr', bhashiniSupported: false },
+  { code: 'fr', label: 'French', nativeLabel: 'Français', dir: 'ltr', bhashiniSupported: false },
+  { code: 'ar', label: 'Arabic', nativeLabel: 'العربية', dir: 'rtl', bhashiniSupported: false },
 ];
 
 export interface TranslatedReportPayload {

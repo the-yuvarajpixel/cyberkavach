@@ -17,6 +17,7 @@ export type SignInDialogMode = 'signin' | 'signup' | 'reset';
 
 interface AuthContextValue {
   user: User | null;
+  sessionRevision: number;
   authReady: boolean;
   isAuthenticating: boolean;
   activeMethod: SignInMethodId | null;
@@ -44,6 +45,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [sessionRevision, setSessionRevision] = useState(0);
   const [authReady, setAuthReady] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [activeMethod, setActiveMethod] = useState<SignInMethodId | null>(null);
@@ -214,8 +216,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const refreshed = await refreshCurrentUserSession();
       if (refreshed) {
-        // Trigger React update with fresh User snapshot
-        setUser({ ...refreshed } as User);
+        // Keep the genuine Firebase User instance intact and bump revision to re-render
+        setUser(refreshed);
+        setSessionRevision((prev) => prev + 1);
         if (refreshed.emailVerified) {
           setAuthNotice('Email verified. Private Cloud Sync and Community Watch reporting are now enabled.');
           return true;
@@ -249,6 +252,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider
       value={{
         user,
+        sessionRevision,
         authReady,
         isAuthenticating,
         activeMethod,

@@ -43,7 +43,14 @@ export const SignInModal: React.FC = () => {
   const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isSignInModalOpen) return;
+    if (!isSignInModalOpen) {
+      setDisplayName('');
+      setEmail('');
+      setPassword('');
+      setShowPassword(false);
+      setLocalError(null);
+      return;
+    }
     setLocalError(null);
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !isAuthenticating) {

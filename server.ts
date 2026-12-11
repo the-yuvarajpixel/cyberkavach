@@ -18,6 +18,10 @@ import {
   isSupportedTranslationLanguage,
   validateTranslationText,
 } from './src/utils/translationHelpers.ts';
+import {
+  classifyGeminiError,
+  extractJsonFromModelText,
+} from './src/utils/geminiHelpers.ts';
 
 dotenv.config();
 
@@ -25,6 +29,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+
+// Short cooldown so repeated requests skip a quota-exhausted primary model immediately
+let primaryModelCooldownUntil = 0;
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -75,25 +82,43 @@ async function generateGeminiJson(params: {
     }
   };
 
-  let aiResponse;
-  try {
-    aiResponse = await callModelWithTimeout('gemini-4-hydrogen', 9000);
-  } catch (primaryErr: unknown) {
-    const msg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
-    const isTransient =
-      msg.includes('503') ||
-      msg.includes('UNAVAILABLE') ||
-      msg.includes('high demand') ||
-      msg.includes('aborted') ||
-      msg.includes('timeout');
-    if (!isTransient) {
-      throw primaryErr;
+  const now = Date.now();
+  const attemptOrder: Array<'gemini-4-hydrogen' | 'gemini-3.5-flash-lite'> =
+    now < primaryModelCooldownUntil
+      ? ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']
+      : ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite'];
+
+  let lastError: unknown = null;
+
+  for (let i = 0; i < attemptOrder.length; i += 1) {
+    const model = attemptOrder[i];
+    try {
+      const aiResponse = await callModelWithTimeout(model, 15000);
+      const cleaned = extractJsonFromModelText(aiResponse.text ?? '');
+      if (!cleaned) {
+        throw new Error('Empty response returned by AI model');
+      }
+      return cleaned;
+    } catch (err: unknown) {
+      lastError = err;
+      const classification = classifyGeminiError(err);
+
+      if (model === 'gemini-4-hydrogen' && classification.isQuotaExhausted) {
+        // Avoid hitting an exhausted free-tier daily quota repeatedly for 15 minutes
+        primaryModelCooldownUntil = Date.now() + 15 * 60 * 1000;
+      }
+
+      const hasNextAttempt = i < attemptOrder.length - 1;
+      if (!classification.shouldFailover || !hasNextAttempt) {
+        throw err;
+      }
+
+      const backoffMs = i === 0 ? 500 : 1000;
+      await new Promise((resolve) => setTimeout(resolve, backoffMs));
     }
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    aiResponse = await callModelWithTimeout('gemini-3.5-flash-lite', 9000);
   }
 
-  return (aiResponse.text ?? '').trim();
+  throw lastError ?? new Error('AI service unavailable');
 }
 
 function mapGeminiErrorMessage(error: unknown, fallbackLabel: string): string {
@@ -102,7 +127,7 @@ function mapGeminiErrorMessage(error: unknown, fallbackLabel: string): string {
     return `${fallbackLabel} is experiencing temporary high demand. Please retry in a moment.`;
   }
   if (rawMessage.includes('429') || rawMessage.includes('RESOURCE_EXHAUSTED')) {
-    return `${fallbackLabel} quota limit was reached. Please try again shortly.`;
+    return `${fallbackLabel} quota limit was reached. Please retry shortly or select a billing-enabled key in Settings > Secrets.`;
   }
   if (rawMessage.includes('API_KEY_INVALID') || rawMessage.includes('PERMISSION_DENIED')) {
     return 'AI service authorization failed. Please verify the API key configuration in Settings > Secrets.';

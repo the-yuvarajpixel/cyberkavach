@@ -24,6 +24,7 @@ import { translateAnalysisReport } from '../services/cyberkavachService';
 interface RiskReportPanelProps {
   report: AnalysisReport;
   copy: UiCopy;
+  localOnlyMode?: boolean;
   onReportToCommunity?: () => void;
   onRetryAi?: () => void;
 }
@@ -89,6 +90,7 @@ function getSeverityTextClass(severity: string): string {
 export const RiskReportPanel: React.FC<RiskReportPanelProps> = ({
   report,
   copy,
+  localOnlyMode = false,
   onReportToCommunity,
   onRetryAi,
 }) => {
@@ -121,6 +123,10 @@ export const RiskReportPanel: React.FC<RiskReportPanelProps> = ({
   const VerdictIcon = visuals.Icon;
 
   const handleTranslateReport = async () => {
+    if (localOnlyMode) {
+      setTranslateError('Turn off Local-Only Mode to translate this report using AI.');
+      return;
+    }
     setTranslateError(null);
     setIsTranslating(true);
     try {
@@ -238,8 +244,8 @@ export const RiskReportPanel: React.FC<RiskReportPanelProps> = ({
               id="report-translate-lang"
               value={targetLang}
               onChange={(e) => setTargetLang(e.target.value as TranslationLanguageCode)}
-              disabled={isTranslating}
-              className="rounded-md border border-slate-300 dark:border-[#2c4666] bg-white dark:bg-[#0c192b] px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-[#e6f0fa] focus:border-blue-600 dark:focus:border-[#42dcbe] focus:outline-none"
+              disabled={isTranslating || localOnlyMode}
+              className="rounded-md border border-slate-300 dark:border-[#2c4666] bg-white dark:bg-[#0c192b] px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-[#e6f0fa] disabled:opacity-55 focus:border-blue-600 dark:focus:border-[#42dcbe] focus:outline-none"
             >
               {TRANSLATION_LANGUAGES.map((lang) => (
                 <option key={lang.code} value={lang.code}>
@@ -250,7 +256,8 @@ export const RiskReportPanel: React.FC<RiskReportPanelProps> = ({
             <button
               type="button"
               onClick={() => void handleTranslateReport()}
-              disabled={isTranslating}
+              disabled={isTranslating || localOnlyMode}
+              title={localOnlyMode ? 'Disable Local-Only Mode to translate reports' : undefined}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white dark:text-[#0c192b] bg-blue-700 dark:bg-[#42dcbe] hover:bg-blue-800 dark:hover:bg-[#36c7ab] disabled:opacity-55 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Languages className="w-3.5 h-3.5" aria-hidden="true" />

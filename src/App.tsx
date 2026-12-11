@@ -92,6 +92,7 @@ function CyberkavachApp() {
 
   const {
     user,
+    sessionRevision,
     authReady,
     isAuthenticating,
     authError,
@@ -235,7 +236,7 @@ function CyberkavachApp() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, user]);
+  }, [authReady, user, sessionRevision]);
 
   // Debounced cloud sync whenever a verified signed-in user updates preferences (quota-efficient)
   useEffect(() => {

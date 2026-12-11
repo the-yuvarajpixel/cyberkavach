@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ClipboardPaste, Lock, RotateCcw, Search, WifiOff } from 'lucide-react';
 import type { AnalysisReport, SupportedLanguage } from '../types/cyberkavach';
 import { SAMPLE_MESSAGES, type UiCopy } from '../data/translations';
@@ -36,13 +36,16 @@ export const MessageScannerView: React.FC<MessageScannerViewProps> = ({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [report, setReport] = useState<AnalysisReport | null>(null);
+  const handledPrefillRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (prefillText) {
+    if (prefillText && handledPrefillRef.current !== prefillText) {
+      handledPrefillRef.current = prefillText;
       setMessageText(prefillText);
       setValidationError(null);
       setReport(null);
       onClearPrefill?.();
+      void runAnalysis(prefillText);
     }
   }, [prefillText, onClearPrefill]);
 
@@ -256,6 +259,7 @@ export const MessageScannerView: React.FC<MessageScannerViewProps> = ({
         <RiskReportPanel
           report={report}
           copy={copy}
+          localOnlyMode={localOnlyMode}
           onRetryAi={() => void runAnalysis()}
           onReportToCommunity={() =>
             onPrefillCommunityReport({

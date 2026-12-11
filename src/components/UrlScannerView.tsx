@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ClipboardPaste, Globe, RotateCcw, Search, WifiOff } from 'lucide-react';
 import type { AnalysisReport, SupportedLanguage } from '../types/cyberkavach';
 import { SAMPLE_URLS, type UiCopy } from '../data/translations';
@@ -34,13 +34,16 @@ export const UrlScannerView: React.FC<UrlScannerViewProps> = ({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [report, setReport] = useState<AnalysisReport | null>(null);
+  const handledPrefillRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (prefillUrl) {
+    if (prefillUrl && handledPrefillRef.current !== prefillUrl) {
+      handledPrefillRef.current = prefillUrl;
       setUrlInput(prefillUrl);
       setValidationError(null);
       setReport(null);
       onClearPrefill?.();
+      void runScan(prefillUrl);
     }
   }, [prefillUrl, onClearPrefill]);
 
@@ -215,6 +218,7 @@ export const UrlScannerView: React.FC<UrlScannerViewProps> = ({
         <RiskReportPanel
           report={report}
           copy={copy}
+          localOnlyMode={localOnlyMode}
           onRetryAi={() => void runScan()}
           onReportToCommunity={() =>
             onPrefillCommunityReport({
