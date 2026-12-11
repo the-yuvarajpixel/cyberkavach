@@ -486,6 +486,7 @@ function CyberkavachApp() {
               scanHistory={scanHistory}
               communityReports={communityReports}
               totalRedactions={totalRedactions}
+              accountLabel={user ? user.displayName || 'Signed-in Member' : 'Local Session'}
               onNavigate={navigateTo}
               onDeleteHistoryItem={(item) => void handleDeleteHistoryItem(item)}
               onClearLocalHistory={handleClearLocalHistory}

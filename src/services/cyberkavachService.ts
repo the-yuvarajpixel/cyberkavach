@@ -14,7 +14,7 @@ import {
   updateDoc,
   where,
   writeBatch,
-} from 'firebase/firestore';
+} from 'firebase/firestore/lite';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import type {
   AnalysisReport,

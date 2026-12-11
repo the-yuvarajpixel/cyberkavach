@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  Check,
+  Download,
   Globe,
   MessageSquareWarning,
   QrCode,
@@ -10,12 +12,18 @@ import {
 } from 'lucide-react';
 import type { ActiveModule, CommunityScamReport, ScanHistoryItem } from '../types/cyberkavach';
 import type { UiCopy } from '../data/translations';
+import {
+  buildScanHistoryTextReport,
+  downloadTextReport,
+  getReportFilename,
+} from '../utils/reportExport';
 
 interface OverviewViewProps {
   copy: UiCopy;
   scanHistory: ScanHistoryItem[];
   communityReports: CommunityScamReport[];
   totalRedactions: number;
+  accountLabel: string;
   onNavigate: (module: ActiveModule) => void;
   onDeleteHistoryItem: (item: ScanHistoryItem) => void;
   onClearLocalHistory: () => void;
@@ -41,11 +49,24 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   scanHistory,
   communityReports,
   totalRedactions,
+  accountLabel,
   onNavigate,
   onDeleteHistoryItem,
   onClearLocalHistory,
 }) => {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [exportedRecently, setExportedRecently] = useState(false);
+
+  const handleExportReport = () => {
+    const text = buildScanHistoryTextReport({
+      scanHistory,
+      totalRedactions,
+      accountLabel,
+    });
+    downloadTextReport(text, getReportFilename());
+    setExportedRecently(true);
+    window.setTimeout(() => setExportedRecently(false), 2500);
+  };
 
   const highRiskCount = scanHistory.filter(
     (s) => s.riskLevel === 'High' || s.riskLevel === 'Critical'
@@ -241,22 +262,43 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       {/* Recent Scan History Table */}
       <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+        <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900">Recent Scan History</h2>
             <p className="text-xs text-slate-500">
               Only privacy-redacted summaries are kept. Never includes unmasked OTPs or card numbers.
             </p>
           </div>
-          {scanHistory.some((item) => item.source === 'local') && (
+          <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
-              onClick={onClearLocalHistory}
-              className="text-xs font-medium text-slate-600 hover:text-red-700 transition-colors whitespace-nowrap shrink-0"
+              disabled={scanHistory.length === 0}
+              onClick={handleExportReport}
+              aria-label="Export scan history and risk summary as text report"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
-              Clear local history
+              {exportedRecently ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                  Report Downloaded
+                </>
+              ) : (
+                <>
+                  <Download className="w-3.5 h-3.5 text-blue-700" aria-hidden="true" />
+                  Export Report (.txt)
+                </>
+              )}
             </button>
-          )}
+            {scanHistory.some((item) => item.source === 'local') && (
+              <button
+                type="button"
+                onClick={onClearLocalHistory}
+                className="text-xs font-medium text-slate-600 hover:text-red-700 transition-colors whitespace-nowrap shrink-0"
+              >
+                Clear local history
+              </button>
+            )}
+          </div>
         </div>
 
         {scanHistory.length === 0 ? (

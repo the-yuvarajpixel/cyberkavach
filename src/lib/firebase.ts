@@ -1,6 +1,13 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  collection,
+  getDocs,
+  getFirestore,
+  limit,
+  query,
+  where,
+} from 'firebase/firestore/lite';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
@@ -63,17 +70,22 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-export async function testFirestoreConnection(): Promise<void> {
+export async function testFirestoreConnection(): Promise<boolean> {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    const q = query(
+      collection(db, 'scamReports'),
+      where('visibility', '==', 'public'),
+      limit(1)
+    );
+    await getDocs(q);
+    return true;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-    }
+    const msg = error instanceof Error ? error.message : String(error);
+    console.warn('Firestore connectivity check skipped (offline or unavailable):', msg);
+    return false;
   }
 }
 
-// Validate connection on boot (client runtime only)
 if (typeof window !== 'undefined') {
   void testFirestoreConnection();
 }
