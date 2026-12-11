@@ -1,11 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Globe,
   Languages,
   LayoutDashboard,
-  LogIn,
-  LogOut,
   Menu,
   MessageSquareWarning,
   Moon,
@@ -17,7 +14,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { auth, logOutUser, signInWithGoogle } from './lib/firebase';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import {
   SEEDED_COMMUNITY_REPORTS,
   SUPPORTED_LANGUAGES,
@@ -51,6 +48,8 @@ import {
   updateCloudUserPreferences,
 } from './services/cyberkavachService';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AccountMenu } from './components/AccountMenu';
+import { SignInModal } from './components/SignInModal';
 import { OverviewView } from './components/OverviewView';
 import { MessageScannerView } from './components/MessageScannerView';
 import { UrlScannerView } from './components/UrlScannerView';
@@ -90,9 +89,21 @@ function CyberkavachApp() {
   );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const {
+    user,
+    authReady,
+    isAuthenticating,
+    authError,
+    authNotice,
+    isSignInModalOpen,
+    clearAuthError,
+    clearAuthNotice,
+    openSignInModal,
+    resendVerification,
+    refreshSession,
+    switchAccount,
+    signOut,
+  } = useAuth();
 
   const [scanHistory, setScanHistory] = useState<ScanHistoryItem[]>(() =>
     loadLocalScanHistory()
@@ -146,15 +157,6 @@ function CyberkavachApp() {
     }
   }, [localOnlyMode]);
 
-  // Listen to Firebase Auth state
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-    });
-    return unsubscribe;
-  }, []);
-
   // Load public community reports from Firestore merged with baseline advisories
   useEffect(() => {
     let active = true;
@@ -180,10 +182,10 @@ function CyberkavachApp() {
     };
   }, []);
 
-  // Sync profile preferences and load cloud scan + translation history when authenticated
+  // Sync profile preferences and load cloud scan + translation history when verified user authenticates
   useEffect(() => {
     if (!authReady) return;
-    if (!user) {
+    if (!user || !user.emailVerified) {
       hydratedUidRef.current = null;
       lastSavedPrefsRef.current = '';
       setScanHistory(loadLocalScanHistory());
@@ -232,9 +234,9 @@ function CyberkavachApp() {
     };
   }, [authReady, user]);
 
-  // Debounced cloud sync whenever a signed-in user updates preferences (quota-efficient)
+  // Debounced cloud sync whenever a verified signed-in user updates preferences (quota-efficient)
   useEffect(() => {
-    if (!user || hydratedUidRef.current !== user.uid) return;
+    if (!user || !user.emailVerified || hydratedUidRef.current !== user.uid) return;
     const currentPrefs = {
       preferredLanguage: language,
       defaultTranslationTarget,
@@ -255,24 +257,6 @@ function CyberkavachApp() {
     return () => window.clearTimeout(timer);
   }, [user, language, defaultTranslationTarget, largeTextMode, darkMode, localOnlyMode]);
 
-  const handleSignIn = async () => {
-    setAuthError(null);
-    try {
-      await signInWithGoogle();
-    } catch (err: unknown) {
-      setAuthError(
-        err instanceof Error
-          ? 'Sign-in popup was closed or blocked. Please allow popups and try again.'
-          : 'Unable to sign in.'
-      );
-    }
-  };
-
-  const handleSignOut = async () => {
-    setAuthError(null);
-    await logOutUser();
-  };
-
   const handleScanCompleted = useCallback(
     async (report: AnalysisReport, rawInput: string) => {
       if (report.redaction.redactionCount > 0) {
@@ -292,8 +276,8 @@ function CyberkavachApp() {
         source: 'local',
       };
 
-      // In Local-Only mode, never transmit scan records to cloud storage
-      if (user && !localOnlyMode) {
+      // In Local-Only mode or with unverified email, never transmit scan records to cloud storage
+      if (user && user.emailVerified && !localOnlyMode) {
         try {
           const savedCloud = await saveCloudScanRecord(user.uid, report, rawInput);
           setScanHistory((prev) => [savedCloud, ...prev].slice(0, 25));
@@ -366,7 +350,7 @@ function CyberkavachApp() {
         source: 'local',
       };
 
-      if (user && !localOnlyMode) {
+      if (user && user.emailVerified && !localOnlyMode) {
         try {
           const savedCloud = await saveCloudTranslationRecord(user.uid, rawSourceText, result);
           setTranslationHistory((prev) => [savedCloud, ...prev].slice(0, 25));
@@ -703,35 +687,22 @@ function CyberkavachApp() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            {user ? (
-              <div className="flex items-center gap-3">
-                <span className="hidden sm:inline text-xs font-medium text-slate-700 dark:text-[#c7d7e8] truncate max-w-[160px]">
-                  {user.displayName || user.email}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleSignOut()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-[#e6f0fa] bg-white dark:bg-[#162942] border border-slate-300 dark:border-[#2f4b6e] hover:bg-slate-50 dark:hover:bg-[#1d3452] rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                  {copy.signOutBtn}
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void handleSignIn()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white dark:text-[#0c192b] bg-blue-700 dark:bg-[#42dcbe] hover:bg-blue-800 dark:hover:bg-[#36c7ab] rounded-lg transition-colors whitespace-nowrap shrink-0"
-              >
-                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="sm:hidden">Sign in</span>
-                <span className="hidden sm:inline">{copy.signInBtn}</span>
-              </button>
-            )}
+            <AccountMenu
+              user={user}
+              authReady={authReady}
+              isAuthenticating={isAuthenticating}
+              localOnlyMode={localOnlyMode}
+              copy={copy}
+              onOpenSignIn={() => openSignInModal('signin')}
+              onSwitchGoogleAccount={() => void switchAccount()}
+              onResendVerification={() => void resendVerification()}
+              onRefreshSession={() => void refreshSession()}
+              onSignOut={() => void signOut()}
+            />
           </div>
         </header>
 
-        {authError && (
+        {authError && !isSignInModalOpen && (
           <div
             role="alert"
             className="mx-4 sm:mx-6 lg:mx-8 mt-4 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 rounded-lg text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2"
@@ -739,11 +710,81 @@ function CyberkavachApp() {
             <span>{authError}</span>
             <button
               type="button"
-              onClick={() => setAuthError(null)}
+              onClick={clearAuthError}
               className="text-amber-800 dark:text-amber-200 font-medium hover:underline whitespace-nowrap"
             >
               Dismiss
             </button>
+          </div>
+        )}
+
+        {authNotice && !isSignInModalOpen && (
+          <div
+            role="status"
+            className="mx-4 sm:mx-6 lg:mx-8 mt-4 p-3 bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 rounded-lg text-xs text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2"
+          >
+            <span>{authNotice}</span>
+            <button
+              type="button"
+              onClick={clearAuthNotice}
+              className="text-emerald-800 dark:text-emerald-200 font-medium hover:underline whitespace-nowrap"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {user && user.isAnonymous && (
+          <div
+            role="status"
+            className="mx-4 sm:mx-6 lg:mx-8 mt-4 p-3 bg-blue-50 dark:bg-[#18314f] border border-blue-200 dark:border-[#2c4666] rounded-lg text-xs text-blue-900 dark:text-[#e6f0fa] flex flex-wrap items-center justify-between gap-2"
+          >
+            <span>
+              You are browsing as an Anonymous Guest. Sign in with Google or a verified email to enable Private Cloud Sync and Community Watch publishing.
+            </span>
+            <button
+              type="button"
+              onClick={() => openSignInModal('signin')}
+              className="font-semibold text-blue-700 dark:text-[#42dcbe] hover:underline whitespace-nowrap"
+            >
+              Change Sign-in Method
+            </button>
+          </div>
+        )}
+
+        {user && !user.isAnonymous && !user.emailVerified && (
+          <div
+            role="status"
+            className="mx-4 sm:mx-6 lg:mx-8 mt-4 p-3 bg-blue-50 dark:bg-[#18314f] border border-blue-200 dark:border-[#2c4666] rounded-lg text-xs text-blue-900 dark:text-[#e6f0fa] flex flex-wrap items-center justify-between gap-2"
+          >
+            <span>
+              Your email address is not verified yet. Verify your inbox link to enable Cloud Sync and Community Watch reporting.
+            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={isAuthenticating}
+                onClick={() => void resendVerification()}
+                className="font-semibold text-blue-700 dark:text-[#42dcbe] hover:underline disabled:opacity-60 whitespace-nowrap"
+              >
+                Resend Verification Email
+              </button>
+              <button
+                type="button"
+                disabled={isAuthenticating}
+                onClick={() => void refreshSession()}
+                className="font-semibold text-slate-700 dark:text-[#e6f0fa] hover:underline disabled:opacity-60 whitespace-nowrap"
+              >
+                Refresh Status
+              </button>
+              <button
+                type="button"
+                onClick={() => openSignInModal('signin')}
+                className="font-semibold text-blue-700 dark:text-[#42dcbe] hover:underline whitespace-nowrap"
+              >
+                Switch Method
+              </button>
+            </div>
           </div>
         )}
 
@@ -827,7 +868,8 @@ function CyberkavachApp() {
                   prev.map((r) => (r.id === reportId ? { ...r, ...patch } : r))
                 )
               }
-              onSignIn={() => void handleSignIn()}
+              onSignIn={() => openSignInModal('signin')}
+              isAuthenticating={isAuthenticating}
             />
           )}
         </main>
@@ -849,6 +891,8 @@ function CyberkavachApp() {
           </div>
         </footer>
       </div>
+
+      <SignInModal />
     </div>
   );
 }
@@ -856,7 +900,9 @@ function CyberkavachApp() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <CyberkavachApp />
+      <AuthProvider>
+        <CyberkavachApp />
+      </AuthProvider>
     </ErrorBoundary>
   );
 }

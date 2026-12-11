@@ -40,6 +40,7 @@ interface CommunityWatchViewProps {
   onReportSubmitted: (created: CommunityScamReport) => void;
   onReportUpdated: (reportId: string, patch: Partial<CommunityScamReport>) => void;
   onSignIn: () => void;
+  isAuthenticating?: boolean;
 }
 
 const CATEGORIES: Array<'All' | ScamReportCategory> = [
@@ -73,6 +74,7 @@ export const CommunityWatchView: React.FC<CommunityWatchViewProps> = ({
   onReportSubmitted,
   onReportUpdated,
   onSignIn,
+  isAuthenticating = false,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<'All' | ScamReportCategory>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -138,8 +140,8 @@ export const CommunityWatchView: React.FC<CommunityWatchViewProps> = ({
       return;
     }
 
-    if (!user) {
-      setFormError('Please sign in with Google to submit a verified community scam report.');
+    if (!user || !user.emailVerified) {
+      setFormError('Please sign in with a verified Google or Email account to submit a community scam report.');
       return;
     }
 
@@ -161,7 +163,7 @@ export const CommunityWatchView: React.FC<CommunityWatchViewProps> = ({
     } catch (err: unknown) {
       setFormError(
         err instanceof Error
-          ? 'Could not save report. Please ensure you are signed in with a verified Google account.'
+          ? 'Could not save report. Please ensure you are signed in with a verified Google or Email account.'
           : 'Could not save report.'
       );
     } finally {
@@ -180,8 +182,8 @@ export const CommunityWatchView: React.FC<CommunityWatchViewProps> = ({
       return;
     }
 
-    if (!user) {
-      setActionMessage('Sign in with Google to confirm community scam sightings.');
+    if (!user || !user.emailVerified) {
+      setActionMessage('Sign in with a verified Google or Email account to confirm community scam sightings.');
       return;
     }
 
@@ -263,14 +265,15 @@ export const CommunityWatchView: React.FC<CommunityWatchViewProps> = ({
                 Personal numbers, OTPs, and email addresses are automatically redacted before saving.
               </p>
             </div>
-            {!user && (
+            {(!user || !user.emailVerified) && (
               <button
                 type="button"
+                disabled={isAuthenticating}
                 onClick={onSignIn}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-blue-700 dark:text-[#42dcbe] bg-blue-50 dark:bg-[#18314f] hover:bg-blue-100 dark:hover:bg-[#1f3d62] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-blue-700 dark:text-[#42dcbe] bg-blue-50 dark:bg-[#18314f] hover:bg-blue-100 dark:hover:bg-[#1f3d62] disabled:opacity-55 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-                {copy.signInBtn} to publish
+                {isAuthenticating ? 'Signing in…' : 'Sign in to publish'}
               </button>
             )}
           </div>
