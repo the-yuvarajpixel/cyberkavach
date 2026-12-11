@@ -21,6 +21,7 @@ export interface UiCopy {
   navMessage: string;
   navUrl: string;
   navQr: string;
+  navTranslate: string;
   navCommunity: string;
   heroTitle: string;
   heroSubtitle: string;
@@ -28,6 +29,17 @@ export interface UiCopy {
   secondaryCta: string;
   analyzeBtn: string;
   scanningLabel: string;
+  translateSubtitle: string;
+  translateBtn: string;
+  translatingLabel: string;
+  toolsHeading: string;
+  toolsSubheading: string;
+  recentHistoryHeading: string;
+  recentHistorySubtitle: string;
+  exportReportBtn: string;
+  languageLabel: string;
+  localOnlyLabel: string;
+  darkThemeLabel: string;
   privacyToggleLabel: string;
   privacyBadgeText: string;
   riskScoreLabel: string;
@@ -54,6 +66,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     navMessage: 'Scam Messages',
     navUrl: 'Phishing URLs',
     navQr: 'QR Code Safety',
+    navTranslate: 'Language Translate',
     navCommunity: 'Community Watch',
     heroTitle: 'Verify suspicious links, messages, and QR codes before you act',
     heroSubtitle:
@@ -62,6 +75,19 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     secondaryCta: 'Scan a QR Code',
     analyzeBtn: 'Analyze Risk',
     scanningLabel: 'Inspecting threat signals…',
+    translateSubtitle:
+      'Translate suspicious SMS, WhatsApp forwards, emails, or security notices across 13 Indian and global languages with automatic PII masking.',
+    translateBtn: 'Translate',
+    translatingLabel: 'Translating…',
+    toolsHeading: 'Proactive Inspection Tools',
+    toolsSubheading: 'Choose a channel to verify or translate before taking action',
+    recentHistoryHeading: 'Recent Scan History',
+    recentHistorySubtitle:
+      'Only privacy-redacted summaries are kept. Never includes unmasked OTPs or card numbers.',
+    exportReportBtn: 'Export Report (.txt)',
+    languageLabel: 'Language',
+    localOnlyLabel: 'Local-Only Mode',
+    darkThemeLabel: 'Dark Theme',
     privacyToggleLabel: 'Mask personal details (OTP, phone, card, PAN, Aadhaar) before AI analysis',
     privacyBadgeText: 'Privacy-First Protection: Personal numbers are redacted automatically.',
     riskScoreLabel: 'Cyber Risk Score',
@@ -86,6 +112,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     navMessage: 'संदेश जांच',
     navUrl: 'फ़िशिंग लिंक जांच',
     navQr: 'QR कोड सुरक्षा',
+    navTranslate: 'भाषा अनुवाद',
     navCommunity: 'सामुदायिक अलर्ट',
     heroTitle: 'क्लिक या भुगतान करने से पहले संदिग्ध लिंक, संदेश और QR कोड जांचें',
     heroSubtitle:
@@ -94,6 +121,19 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     secondaryCta: 'QR कोड जांचें',
     analyzeBtn: 'जोखिम जांचें',
     scanningLabel: 'सुरक्षा जांच चल रही है…',
+    translateSubtitle:
+      'निजी जानकारी (OTP, फ़ोन, कार्ड) को स्वतः छिपाते हुए संदिग्ध SMS, WhatsApp संदेश या सुरक्षा चेतावनियों का 13 भाषाओं में अनुवाद करें।',
+    translateBtn: 'अनुवाद करें',
+    translatingLabel: 'अनुवाद हो रहा है…',
+    toolsHeading: 'सक्रिय सुरक्षा उपकरण',
+    toolsSubheading: 'कार्रवाई करने से पहले जांच या अनुवाद के लिए माध्यम चुनें',
+    recentHistoryHeading: 'हालिया स्कैन इतिहास',
+    recentHistorySubtitle:
+      'केवल गोपनीयता-सुरक्षित सारांश रखे जाते हैं। बिना छिपाए OTP या कार्ड नंबर कभी सहेजे नहीं जाते।',
+    exportReportBtn: 'रिपोर्ट डाउनलोड (.txt)',
+    languageLabel: 'भाषा',
+    localOnlyLabel: 'लोकल-ओनली मोड',
+    darkThemeLabel: 'डार्क थीम',
     privacyToggleLabel: 'AI जांच से पहले निजी जानकारी (OTP, फ़ोन, कार्ड, आधार) स्वतः छिपाएं',
     privacyBadgeText: 'गोपनीयता सुरक्षा: निजी नंबर स्वतः छिपाए जाते हैं।',
     riskScoreLabel: 'साइबर जोखिम स्कोर',
@@ -118,6 +158,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     navMessage: 'செய்தி ஆய்வு',
     navUrl: 'இணைப்பு சோதனை',
     navQr: 'QR குறியீடு பாதுகாப்பு',
+    navTranslate: 'மொழிபெயர்ப்பு',
     navCommunity: 'சமூக எச்சரிக்கைகள்',
     heroTitle: 'சந்தேகமான இணைப்புகள், செய்திகள் மற்றும் QR குறியீடுகளை முன்பே சரிபார்க்கவும்',
     heroSubtitle:
@@ -126,6 +167,19 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     secondaryCta: 'QR குறியீட்டைச் சரிபார்',
     analyzeBtn: 'ஆபத்தை ஆய்வு செய்',
     scanningLabel: 'பாதுகாப்பு சோதனை நடைபெறுகிறது…',
+    translateSubtitle:
+      'தனிப்பட்ட தகவல்களைத் தானாக மறைத்து, சந்தேகமான SMS மற்றும் பாதுகாப்பு எச்சரிக்கைகளை 13 மொழிகளில் மொழிபெயர்க்கவும்.',
+    translateBtn: 'மொழிபெயர்',
+    translatingLabel: 'மொழிபெயர்க்கிறது…',
+    toolsHeading: 'பாதுகாப்பு ஆய்வு கருவிகள்',
+    toolsSubheading: 'செயல்படும் முன் சரிபார்க்க அல்லது மொழிபெயர்க்க ஒரு பிரிவைத் தேர்ந்தெடுக்கவும்',
+    recentHistoryHeading: 'சமீபத்திய ஆய்வு வரலாறு',
+    recentHistorySubtitle:
+      'தனியுரிமை மறைக்கப்பட்ட சுருக்கங்கள் மட்டுமே சேமிக்கப்படும்.',
+    exportReportBtn: 'அறிக்கை பதிவிறக்கம் (.txt)',
+    languageLabel: 'மொழி',
+    localOnlyLabel: 'உள்ளூர் மட்டும் பயன்முறை',
+    darkThemeLabel: 'இருண்ட தீம்',
     privacyToggleLabel: 'தனிப்பட்ட தகவல்களை (OTP, தொலைபேசி, கார்டு எண்) தானாக மறைக்கவும்',
     privacyBadgeText: 'தனியுரிமை பாதுகாப்பு: தனிப்பட்ட எண்கள் தானாக மறைக்கப்படும்.',
     riskScoreLabel: 'சைபர் ஆபத்து மதிப்பெண்',
@@ -150,6 +204,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     navMessage: 'సందేశ పరిశీలన',
     navUrl: 'లింక్ స్కానర్',
     navQr: 'QR కోడ్ భద్రత',
+    navTranslate: 'భాషా అనువాదం',
     navCommunity: 'కమ్యూనిటీ హెచ్చరికలు',
     heroTitle: 'క్లిక్ చేసే ముందే అనుమానాస్పద లింక్‌లు, సందేశాలు మరియు QR కోడ్‌లను తనిఖీ చేయండి',
     heroSubtitle:
@@ -158,6 +213,19 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     secondaryCta: 'QR కోడ్ స్కాన్ చేయండి',
     analyzeBtn: 'ప్రమాదాన్ని విశ్లేషించండి',
     scanningLabel: 'భద్రతా సంకేతాలను తనిఖీ చేస్తోంది…',
+    translateSubtitle:
+      'వ్యక్తిగత వివరాలను దాచి, అనుమానాస్పద SMS మరియు భద్రతా హెచ్చరికలను 13 భాషల్లోకి అనువదించండి.',
+    translateBtn: 'అనువదించండి',
+    translatingLabel: 'అనువదిస్తోంది…',
+    toolsHeading: 'భద్రతా తనిఖీ సాధనాలు',
+    toolsSubheading: 'చర్య తీసుకునే ముందు తనిఖీ లేదా అనువాదం కోసం ఎంచుకోండి',
+    recentHistoryHeading: 'ఇటీవలి స్కాన్ చరిత్ర',
+    recentHistorySubtitle:
+      'గోప్యతా రక్షిత సారాంశాలు మాత్రమే నిల్వ చేయబడతాయి.',
+    exportReportBtn: 'నివేదిక డౌన్‌లోడ్ (.txt)',
+    languageLabel: 'భాష',
+    localOnlyLabel: 'లోకల్-ఓన్లీ మోడ్',
+    darkThemeLabel: 'డార్క్ థీమ్',
     privacyToggleLabel: 'విశ్లేషణకు ముందు వ్యక్తిగత వివరాలు (OTP, ఫోన్, కార్డు) దాచండి',
     privacyBadgeText: 'గోప్యతా రక్షణ: వ్యక్తిగత నంబర్లు ఆటోమేటిక్‌గా దాచబడతాయి.',
     riskScoreLabel: 'సైబర్ రిస్క్ స్కోర్',
@@ -182,6 +250,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     navMessage: 'বার্তা যাচাই',
     navUrl: 'ফিশিং লিংক যাচাই',
     navQr: 'QR কোড সুরক্ষা',
+    navTranslate: 'ভাষা অনুবাদ',
     navCommunity: 'কমিউনিটি সতর্কতা',
     heroTitle: 'ক্লিক বা পেমেন্ট করার আগে সন্দেহজনক লিংক, বার্তা এবং QR কোড যাচাই করুন',
     heroSubtitle:
@@ -190,6 +259,19 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     secondaryCta: 'QR কোড পরীক্ষা করুন',
     analyzeBtn: 'ঝুঁকি বিশ্লেষণ করুন',
     scanningLabel: 'নিরাপত্তা পরীক্ষা চলছে…',
+    translateSubtitle:
+      'ব্যক্তিগত তথ্য স্বয়ংক্রিয়ভাবে গোপন রেখে সন্দেহজনক বার্তা ও নিরাপত্তা সতর্কতা ১৩টি ভাষায় অনুবাদ করুন।',
+    translateBtn: 'অনুবাদ করুন',
+    translatingLabel: 'অনুবাদ হচ্ছে…',
+    toolsHeading: 'নিরাপত্তা যাচাই সরঞ্জাম',
+    toolsSubheading: 'পদক্ষেপ নেওয়ার আগে যাচাই বা অনুবাদ করতে একটি মাধ্যম বেছে নিন',
+    recentHistoryHeading: 'সাম্প্রতিক স্ক্যান ইতিহাস',
+    recentHistorySubtitle:
+      'শুধুমাত্র গোপনীয়তা-সুরক্ষিত সারসংক্ষেপ সংরক্ষণ করা হয়।',
+    exportReportBtn: 'রিপোর্ট ডাউনলোড (.txt)',
+    languageLabel: 'ভাষা',
+    localOnlyLabel: 'লোকাল-অনলি মোড',
+    darkThemeLabel: 'ডার্ক থিম',
     privacyToggleLabel: 'বিশ্লেষণের আগে ব্যক্তিগত তথ্য (OTP, ফোন, কার্ড) স্বয়ংক্রিয়ভাবে গোপন করুন',
     privacyBadgeText: 'গোপনীয়তা সুরক্ষা: ব্যক্তিগত নম্বর স্বয়ংক্রিয়ভাবে মুছে ফেলা হয়।',
     riskScoreLabel: 'সাইবার ঝুঁকি স্কোর',
@@ -214,6 +296,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     navMessage: 'संदेश तपासणी',
     navUrl: 'फिशिंग लिंक तपासणी',
     navQr: 'QR कोड सुरक्षा',
+    navTranslate: 'भाषा भाषांतर',
     navCommunity: 'सामुदायिक इशारे',
     heroTitle: 'क्लिक किंवा पेमेंट करण्यापूर्वी संशयास्पद लिंक, संदेश आणि QR कोड तपासा',
     heroSubtitle:
@@ -222,6 +305,19 @@ export const UI_TRANSLATIONS: Record<SupportedLanguage, UiCopy> = {
     secondaryCta: 'QR कोड तपासा',
     analyzeBtn: 'धोका तपासा',
     scanningLabel: 'सुरक्षा तपासणी सुरू आहे…',
+    translateSubtitle:
+      'वैयक्तिक माहिती आपोआप लपवून संशयास्पद SMS किंवा सुरक्षा सूचनांचे १३ भाषांमध्ये भाषांतर करा.',
+    translateBtn: 'भाषांतर करा',
+    translatingLabel: 'भाषांतर सुरू आहे…',
+    toolsHeading: 'सक्रिय सुरक्षा साधने',
+    toolsSubheading: 'पुढे जाण्यापूर्वी तपासणी किंवा भाषांतरासाठी माध्यम निवडा',
+    recentHistoryHeading: 'अलीकडील तपासणी इतिहास',
+    recentHistorySubtitle:
+      'केवळ गोपनीयता-सुरक्षित सारांश जतन केले जातात.',
+    exportReportBtn: 'अहवाल डाउनलोड (.txt)',
+    languageLabel: 'भाषा',
+    localOnlyLabel: 'लोकल-ओन्ली मोड',
+    darkThemeLabel: 'डार्क थीम',
     privacyToggleLabel: 'तपासणीपूर्वी वैयक्तिक माहिती (OTP, फोन, कार्ड, आधार) लपवा',
     privacyBadgeText: 'गोपनीयता संरक्षण: वैयक्तिक क्रमांक आपोआप लपवले जातात.',
     riskScoreLabel: 'सायबर धोका गुण',

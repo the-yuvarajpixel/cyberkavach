@@ -12,6 +12,12 @@ import {
   type ScanType,
 } from './src/utils/threatEngine.ts';
 import { redactSensitiveInfo } from './src/utils/privacy.ts';
+import {
+  getLanguagePromptName,
+  getTranslationLanguageOption,
+  isSupportedTranslationLanguage,
+  validateTranslationText,
+} from './src/utils/translationHelpers.ts';
 
 dotenv.config();
 
@@ -19,15 +25,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-
-const LANGUAGE_NAMES: Record<string, string> = {
-  en: 'English',
-  hi: 'Hindi (हिन्दी)',
-  ta: 'Tamil (தமிழ்)',
-  te: 'Telugu (తెలుగు)',
-  bn: 'Bengali (বাংলা)',
-  mr: 'Marathi (मराठी)',
-};
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -42,6 +39,75 @@ function getGeminiClient(): GoogleGenAI | null {
       },
     },
   });
+}
+
+async function generateGeminiJson(params: {
+  ai: GoogleGenAI;
+  prompt: string;
+  systemInstruction: string;
+  responseSchema: Record<string, unknown>;
+}): Promise<string> {
+  const { ai, prompt, systemInstruction, responseSchema } = params;
+
+  const callModelWithTimeout = async (
+    model: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite',
+    timeoutMs: number
+  ) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          abortSignal: controller.signal,
+          systemInstruction,
+          thinkingConfig: {
+            thinkingLevel:
+              model === 'gemini-4-hydrogen' ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
+          },
+          responseMimeType: 'application/json',
+          responseSchema,
+        },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let aiResponse;
+  try {
+    aiResponse = await callModelWithTimeout('gemini-4-hydrogen', 9000);
+  } catch (primaryErr: unknown) {
+    const msg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
+    const isTransient =
+      msg.includes('503') ||
+      msg.includes('UNAVAILABLE') ||
+      msg.includes('high demand') ||
+      msg.includes('aborted') ||
+      msg.includes('timeout');
+    if (!isTransient) {
+      throw primaryErr;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    aiResponse = await callModelWithTimeout('gemini-3.5-flash-lite', 9000);
+  }
+
+  return (aiResponse.text ?? '').trim();
+}
+
+function mapGeminiErrorMessage(error: unknown, fallbackLabel: string): string {
+  const rawMessage = error instanceof Error ? error.message : '';
+  if (rawMessage.includes('503') || rawMessage.includes('UNAVAILABLE') || rawMessage.includes('high demand')) {
+    return `${fallbackLabel} is experiencing temporary high demand. Please retry in a moment.`;
+  }
+  if (rawMessage.includes('429') || rawMessage.includes('RESOURCE_EXHAUSTED')) {
+    return `${fallbackLabel} quota limit was reached. Please try again shortly.`;
+  }
+  if (rawMessage.includes('API_KEY_INVALID') || rawMessage.includes('PERMISSION_DENIED')) {
+    return 'AI service authorization failed. Please verify the API key configuration in Settings > Secrets.';
+  }
+  return `${fallbackLabel} is temporarily unavailable. Please try again.`;
 }
 
 async function createServer() {
@@ -87,7 +153,7 @@ async function createServer() {
       const heuristicSignals =
         urlHeuristic?.signals ?? msgHeuristic?.signals ?? qrHeuristic?.signals ?? [];
 
-      const targetLanguage = LANGUAGE_NAMES[language] ?? 'English';
+      const targetLanguage = getLanguagePromptName(language);
 
       // 2. Call Gemini 4 Hydrogen for Explainable AI & Multilingual Safety Guidance
       const ai = getGeminiClient();
@@ -186,52 +252,13 @@ Respond in valid JSON strictly matching the schema. All explanations, redFlags, 
         ],
       };
 
-      const callModelWithTimeout = async (
-        model: 'gemini-4-hydrogen' | 'gemini-3.5-flash-lite',
-        timeoutMs: number
-      ) => {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-          return await ai.models.generateContent({
-            model,
-            contents: prompt,
-            config: {
-              abortSignal: controller.signal,
-              systemInstruction,
-              thinkingConfig: {
-                thinkingLevel:
-                  model === 'gemini-4-hydrogen' ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
-              },
-              responseMimeType: 'application/json',
-              responseSchema,
-            },
-          });
-        } finally {
-          clearTimeout(timer);
-        }
-      };
+      const rawText = await generateGeminiJson({
+        ai,
+        prompt,
+        systemInstruction,
+        responseSchema,
+      });
 
-      let aiResponse;
-      try {
-        aiResponse = await callModelWithTimeout('gemini-4-hydrogen', 9000);
-      } catch (primaryErr: unknown) {
-        const msg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
-        const isTransient =
-          msg.includes('503') ||
-          msg.includes('UNAVAILABLE') ||
-          msg.includes('high demand') ||
-          msg.includes('aborted') ||
-          msg.includes('timeout');
-        if (!isTransient) {
-          throw primaryErr;
-        }
-        // Exponential backoff pause then failover to low-latency Gemini 3.5 Flash Lite
-        await new Promise((resolve) => setTimeout(resolve, 600));
-        aiResponse = await callModelWithTimeout('gemini-3.5-flash-lite', 9000);
-      }
-
-      const rawText = (aiResponse.text ?? '').trim();
       const parsedAi = JSON.parse(rawText) as {
         aiRiskScore: number;
         scamType: string;
@@ -269,20 +296,211 @@ Respond in valid JSON strictly matching the schema. All explanations, redFlags, 
       });
     } catch (error: unknown) {
       console.error('Error in /api/analyze:', error);
-      const rawMessage = error instanceof Error ? error.message : 'Unable to complete AI analysis.';
-      let friendlyMessage = 'AI threat explanation is temporarily unavailable. Showing rule-based structural analysis.';
-      if (rawMessage.includes('503') || rawMessage.includes('UNAVAILABLE') || rawMessage.includes('high demand')) {
-        friendlyMessage =
-          'The AI service is experiencing temporary high demand. Rule-based structural checks are shown below—please retry in a moment.';
-      } else if (rawMessage.includes('429') || rawMessage.includes('RESOURCE_EXHAUSTED')) {
-        friendlyMessage =
-          'AI analysis quota limit was reached. Rule-based structural checks are shown below.';
-      } else if (rawMessage.includes('API_KEY_INVALID') || rawMessage.includes('PERMISSION_DENIED')) {
-        friendlyMessage =
-          'AI service authorization failed. Please verify the API key configuration in Settings > Secrets.';
-      }
       res.status(502).json({
-        error: friendlyMessage,
+        error: mapGeminiErrorMessage(error, 'AI threat explanation'),
+      });
+    }
+  });
+
+  app.post('/api/translate', async (req, res) => {
+    try {
+      const {
+        mode = 'text',
+        targetLanguage,
+        sourceLanguage = 'auto',
+        content,
+        redactPii = true,
+        report,
+      } = req.body as {
+        mode?: 'text' | 'report';
+        targetLanguage?: string;
+        sourceLanguage?: string;
+        content?: string;
+        redactPii?: boolean;
+        report?: {
+          scamType: string;
+          verdictHeadline: string;
+          summary: string;
+          redFlags: Array<{ title: string; explanation: string; severity: string }>;
+          recommendedActions: string[];
+        };
+      };
+
+      if (!targetLanguage || !isSupportedTranslationLanguage(targetLanguage)) {
+        res.status(400).json({ error: 'Please select a supported target language.' });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error:
+            'Language translation service is unavailable because GEMINI_API_KEY is not configured.',
+        });
+        return;
+      }
+
+      const targetLangOption = getTranslationLanguageOption(targetLanguage);
+      const targetLangPrompt = getLanguagePromptName(targetLanguage);
+
+      if (mode === 'report') {
+        if (!report || typeof report.verdictHeadline !== 'string' || typeof report.summary !== 'string') {
+          res.status(400).json({ error: 'A valid threat report payload is required for report translation.' });
+          return;
+        }
+
+        const systemInstruction = `You are a precise cybersecurity safety translator for CYBERKAVACH.
+Translate EVERY user-facing string (scamType, verdictHeadline, summary, every redFlags title and explanation, and every recommendedActions step) strictly into ${targetLangPrompt} using ONLY standard ${targetLangOption.label} script.
+Never mix characters or words from other regional languages or scripts.
+Keep warnings calm, accurate, and easy to understand for students, elderly citizens, and non-technical users.
+Preserve the exact number of redFlags and recommendedActions, keep severity values unchanged in English (info, low, medium, high, critical), and do not alter URLs or [REDACTED_*] tokens.`;
+
+        const prompt = `Translate every field of this CYBERKAVACH threat report strictly into ${targetLangPrompt} (using only ${targetLangOption.label} script):
+${JSON.stringify(
+  {
+    scamType: report.scamType,
+    verdictHeadline: report.verdictHeadline,
+    summary: report.summary,
+    redFlags: (report.redFlags ?? []).slice(0, 6),
+    recommendedActions: (report.recommendedActions ?? []).slice(0, 6),
+  },
+  null,
+  2
+)}`;
+
+        const responseSchema = {
+          type: Type.OBJECT,
+          properties: {
+            scamType: {
+              type: Type.STRING,
+              description: `Short scam category label written strictly in ${targetLangPrompt}.`,
+            },
+            verdictHeadline: {
+              type: Type.STRING,
+              description: `Direct warning or reassurance headline written strictly in ${targetLangPrompt}.`,
+            },
+            summary: {
+              type: Type.STRING,
+              description: `Plain-language summary written strictly in ${targetLangPrompt}.`,
+            },
+            redFlags: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: {
+                    type: Type.STRING,
+                    description: `Red flag title written strictly in ${targetLangPrompt}.`,
+                  },
+                  explanation: {
+                    type: Type.STRING,
+                    description: `Red flag explanation written strictly in ${targetLangPrompt}.`,
+                  },
+                  severity: { type: Type.STRING },
+                },
+                required: ['title', 'explanation', 'severity'],
+              },
+            },
+            recommendedActions: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: `Action steps written strictly in ${targetLangPrompt}.`,
+            },
+          },
+          required: ['scamType', 'verdictHeadline', 'summary', 'redFlags', 'recommendedActions'],
+        };
+
+        const rawText = await generateGeminiJson({
+          ai,
+          prompt,
+          systemInstruction,
+          responseSchema,
+        });
+
+        const translatedReport = JSON.parse(rawText);
+        res.json({
+          mode: 'report',
+          targetLanguage,
+          targetLanguageLabel: `${targetLangOption.nativeLabel} (${targetLangOption.label})`,
+          translatedReport,
+          translatedAt: new Date().toISOString(),
+        });
+        return;
+      }
+
+      // Default mode: 'text' (message / suspicious content translator)
+      const validation = validateTranslationText(content);
+      if (!validation.valid) {
+        res.status(400).json({ error: validation.error });
+        return;
+      }
+
+      const redaction = redactPii
+        ? redactSensitiveInfo(validation.normalizedText)
+        : { redactedText: validation.normalizedText, redactionCount: 0, detectedTypes: [] as string[] };
+
+      const sourceHint =
+        sourceLanguage && sourceLanguage !== 'auto' && isSupportedTranslationLanguage(sourceLanguage)
+          ? `The source language is ${getLanguagePromptName(sourceLanguage)}.`
+          : 'Auto-detect the source language of the input text.';
+
+      const systemInstruction = `You are a privacy-first multilingual translator inside CYBERKAVACH, a digital fraud prevention platform.
+Translate the user's message faithfully and clearly into ${targetLangPrompt}.
+${sourceHint}
+Preserve any [REDACTED_*] privacy tokens (such as [REDACTED_OTP], [REDACTED_PHONE], [REDACTED_CARD], [REDACTED_PAN], [REDACTED_AADHAAR]) and URLs exactly as written so they are not corrupted.
+Also provide a brief 1-sentence safetyToneNote in ${targetLangPrompt} noting whether the message uses urgency, impersonation, or payment pressure (or state that the tone appears routine).`;
+
+      const prompt = `Translate the following text into ${targetLangPrompt}:
+"""
+${redaction.redactedText}
+"""`;
+
+      const responseSchema = {
+        type: Type.OBJECT,
+        properties: {
+          detectedLanguage: {
+            type: Type.STRING,
+            description: 'Name of the detected source language in English (e.g. "Hindi", "Tamil", "English", "Spanish").',
+          },
+          translatedText: {
+            type: Type.STRING,
+            description: 'Faithful, natural translation strictly in the target language.',
+          },
+          safetyToneNote: {
+            type: Type.STRING,
+            description: 'One concise plain-language sentence in the target language summarizing whether the tone looks urgent, deceptive, or routine.',
+          },
+        },
+        required: ['detectedLanguage', 'translatedText', 'safetyToneNote'],
+      };
+
+      const rawText = await generateGeminiJson({
+        ai,
+        prompt,
+        systemInstruction,
+        responseSchema,
+      });
+
+      const parsed = JSON.parse(rawText) as {
+        detectedLanguage: string;
+        translatedText: string;
+        safetyToneNote: string;
+      };
+
+      res.json({
+        mode: 'text',
+        detectedLanguage: parsed.detectedLanguage || 'Detected',
+        targetLanguage,
+        targetLanguageLabel: `${targetLangOption.nativeLabel} (${targetLangOption.label})`,
+        translatedText: parsed.translatedText,
+        safetyToneNote: parsed.safetyToneNote,
+        redaction,
+        translatedAt: new Date().toISOString(),
+      });
+    } catch (error: unknown) {
+      console.error('Error in /api/translate:', error);
+      res.status(502).json({
+        error: mapGeminiErrorMessage(error, 'Language translation'),
       });
     }
   });

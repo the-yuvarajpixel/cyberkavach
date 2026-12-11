@@ -4,6 +4,7 @@ import {
   Check,
   Download,
   Globe,
+  Languages,
   MessageSquareWarning,
   QrCode,
   Shield,
@@ -133,7 +134,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-[#9cb2c9]">
               <span>Explainable AI &amp; Offline Rules</span>
               <span aria-hidden="true" className="hidden sm:inline">·</span>
-              <span>6 Indian &amp; English Languages</span>
+              <span>13 Translation &amp; Regional Languages</span>
               <span aria-hidden="true" className="hidden sm:inline">·</span>
               <span>Automatic PII Masking</span>
             </div>
@@ -197,10 +198,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       <section className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-4">
           <h2 className="text-lg font-semibold text-slate-900 dark:text-[#e6f0fa]">
-            Proactive Inspection Tools
+            {copy.toolsHeading}
           </h2>
           <span className="text-xs text-slate-500 dark:text-[#9cb2c9]">
-            Choose a channel to verify before taking action
+            {copy.toolsSubheading}
           </span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -280,6 +281,29 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </span>
           </button>
         </div>
+
+        {/* Dedicated Multilingual Scam & Warning Translator Bar */}
+        <div className="bg-white dark:bg-[#112238] border border-slate-200 dark:border-[#243b57] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <Languages className="w-5 h-5 text-blue-700 dark:text-[#42dcbe] mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="space-y-1">
+              <h3 className="text-base font-semibold text-slate-900 dark:text-[#e6f0fa]">
+                {copy.navTranslate}
+              </h3>
+              <p className="text-sm text-slate-600 dark:text-[#b6c7d8] leading-relaxed">
+                {copy.translateSubtitle}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('translate')}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white dark:text-[#0c192b] bg-blue-700 dark:bg-[#42dcbe] hover:bg-blue-800 dark:hover:bg-[#36c7ab] rounded-lg transition-colors whitespace-nowrap shrink-0"
+          >
+            {copy.translateBtn}
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
       </section>
 
       {/* Recent Scan History Table */}
@@ -287,10 +311,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="px-6 py-4 border-b border-slate-200 dark:border-[#243b57] flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900 dark:text-[#e6f0fa]">
-              Recent Scan History
+              {copy.recentHistoryHeading}
             </h2>
             <p className="text-xs text-slate-500 dark:text-[#9cb2c9]">
-              Only privacy-redacted summaries are kept. Never includes unmasked OTPs or card numbers.
+              {copy.recentHistorySubtitle}
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
@@ -309,7 +333,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               ) : (
                 <>
                   <Download className="w-3.5 h-3.5 text-blue-700 dark:text-[#42dcbe]" aria-hidden="true" />
-                  Export Report (.txt)
+                  {copy.exportReportBtn}
                 </>
               )}
             </button>

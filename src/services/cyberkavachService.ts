@@ -23,6 +23,7 @@ import type {
   ScamReportStatus,
   ScanHistoryItem,
   SupportedLanguage,
+  TextTranslationResult,
 } from '../types/cyberkavach';
 import {
   analyzeMessageHeuristics,
@@ -34,6 +35,11 @@ import {
   type ScanType,
 } from '../utils/threatEngine';
 import { redactSensitiveInfo } from '../utils/privacy';
+import {
+  mergeTranslatedReportFields,
+  type TranslatedReportPayload,
+  type TranslationLanguageCode,
+} from '../utils/translationHelpers';
 
 const LOCAL_HISTORY_KEY = 'cyberkavach_local_scan_history_v1';
 export const ADMIN_EMAIL = 'yuvimyuvarajyuva@gmail.com';
@@ -156,6 +162,81 @@ export async function analyzeDigitalContent(params: {
       typeof payload.error === 'string'
         ? payload.error
         : 'AI explanation service returned an error. Showing rule-based structural analysis.',
+  };
+}
+
+export async function translateTextContent(params: {
+  content: string;
+  targetLanguage: TranslationLanguageCode;
+  sourceLanguage?: TranslationLanguageCode | 'auto';
+  redactPii: boolean;
+}): Promise<TextTranslationResult> {
+  const response = await fetch('/api/translate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      mode: 'text',
+      content: params.content.trim(),
+      targetLanguage: params.targetLanguage,
+      sourceLanguage: params.sourceLanguage ?? 'auto',
+      redactPii: params.redactPii,
+    }),
+  });
+
+  const payload = await response.json().catch(() => ({ error: 'Invalid server response.' }));
+  if (!response.ok) {
+    throw new Error(
+      typeof payload.error === 'string'
+        ? payload.error
+        : 'Unable to translate this text right now.'
+    );
+  }
+
+  return payload as TextTranslationResult;
+}
+
+export async function translateAnalysisReport(params: {
+  report: AnalysisReport;
+  targetLanguage: TranslationLanguageCode;
+}): Promise<{
+  report: AnalysisReport;
+  targetLanguage: TranslationLanguageCode;
+  targetLanguageLabel: string;
+}> {
+  const response = await fetch('/api/translate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      mode: 'report',
+      targetLanguage: params.targetLanguage,
+      report: {
+        scamType: params.report.scamType,
+        verdictHeadline: params.report.verdictHeadline,
+        summary: params.report.summary,
+        redFlags: params.report.redFlags,
+        recommendedActions: params.report.recommendedActions,
+      },
+    }),
+  });
+
+  const payload = await response.json().catch(() => ({ error: 'Invalid server response.' }));
+  if (!response.ok) {
+    throw new Error(
+      typeof payload.error === 'string'
+        ? payload.error
+        : 'Unable to translate this security report right now.'
+    );
+  }
+
+  const merged = mergeTranslatedReportFields(
+    params.report,
+    payload.translatedReport as TranslatedReportPayload
+  );
+
+  return {
+    report: merged,
+    targetLanguage: params.targetLanguage,
+    targetLanguageLabel: String(payload.targetLanguageLabel ?? params.targetLanguage),
   };
 }
 

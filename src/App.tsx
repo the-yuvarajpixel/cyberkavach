@@ -45,6 +45,7 @@ import { OverviewView } from './components/OverviewView';
 import { MessageScannerView } from './components/MessageScannerView';
 import { UrlScannerView } from './components/UrlScannerView';
 import { QrScannerView } from './components/QrScannerView';
+import { TranslatorView } from './components/TranslatorView';
 import {
   CommunityWatchView,
   type CommunityReportPrefill,
@@ -90,6 +91,7 @@ function CyberkavachApp() {
   );
   const [isLoadingReports, setIsLoadingReports] = useState(true);
   const [reportPrefill, setReportPrefill] = useState<CommunityReportPrefill | null>(null);
+  const [messagePrefill, setMessagePrefill] = useState<string | null>(null);
 
   const copy = UI_TRANSLATIONS[language];
 
@@ -283,11 +285,17 @@ function CyberkavachApp() {
     setActiveModule('community');
   }, []);
 
+  const handleSendToMessageScanner = useCallback((translatedText: string) => {
+    setMessagePrefill(translatedText);
+    setActiveModule('message');
+  }, []);
+
   const navItems: Array<{ id: ActiveModule; label: string; Icon: React.ElementType }> = [
     { id: 'overview', label: copy.navOverview, Icon: LayoutDashboard },
     { id: 'message', label: copy.navMessage, Icon: MessageSquareWarning },
     { id: 'url', label: copy.navUrl, Icon: Globe },
     { id: 'qr', label: copy.navQr, Icon: QrCode },
+    { id: 'translate', label: copy.navTranslate, Icon: Languages },
     { id: 'community', label: copy.navCommunity, Icon: Users },
   ];
 
@@ -344,7 +352,7 @@ function CyberkavachApp() {
               className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-[#b6c7d8]"
             >
               <Languages className="w-3.5 h-3.5 text-slate-400 dark:text-[#7f97b0]" aria-hidden="true" />
-              Language
+              {copy.languageLabel}
             </label>
             <select
               id="sidebar-language-select"
@@ -372,7 +380,7 @@ function CyberkavachApp() {
           >
             <span className="inline-flex items-center gap-1.5">
               <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              Local-Only Mode
+              {copy.localOnlyLabel}
             </span>
             <span className="font-mono text-[11px]">{localOnlyMode ? 'On' : 'Off'}</span>
           </button>
@@ -393,7 +401,7 @@ function CyberkavachApp() {
               ) : (
                 <Moon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               )}
-              Dark Theme
+              {copy.darkThemeLabel}
             </span>
             <span className="font-mono text-[11px]">{darkMode ? 'Navy' : 'Light'}</span>
           </button>
@@ -471,7 +479,7 @@ function CyberkavachApp() {
                 htmlFor="mobile-language-select"
                 className="text-xs font-medium text-slate-600 dark:text-[#b6c7d8] block"
               >
-                Language
+                {copy.languageLabel}
               </label>
               <select
                 id="mobile-language-select"
@@ -492,7 +500,7 @@ function CyberkavachApp() {
                 aria-pressed={localOnlyMode}
                 className="w-full flex items-center justify-between px-3 py-2.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#243b57] text-slate-800 dark:text-[#e6f0fa]"
               >
-                <span>Local-Only Mode</span>
+                <span>{copy.localOnlyLabel}</span>
                 <span className="font-mono">{localOnlyMode ? 'On' : 'Off'}</span>
               </button>
 
@@ -502,7 +510,7 @@ function CyberkavachApp() {
                 aria-pressed={darkMode}
                 className="w-full flex items-center justify-between px-3 py-2.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#243b57] text-slate-800 dark:text-[#e6f0fa]"
               >
-                <span>Dark Theme</span>
+                <span>{copy.darkThemeLabel}</span>
                 <span className="font-mono">{darkMode ? 'Navy' : 'Light'}</span>
               </button>
 
@@ -625,6 +633,8 @@ function CyberkavachApp() {
               language={language}
               copy={copy}
               localOnlyMode={localOnlyMode}
+              prefillText={messagePrefill}
+              onClearPrefill={() => setMessagePrefill(null)}
               onScanCompleted={(rep, raw) => void handleScanCompleted(rep, raw)}
               onPrefillCommunityReport={handlePrefillCommunityReport}
             />
@@ -647,6 +657,16 @@ function CyberkavachApp() {
               localOnlyMode={localOnlyMode}
               onScanCompleted={(rep, raw) => void handleScanCompleted(rep, raw)}
               onPrefillCommunityReport={handlePrefillCommunityReport}
+            />
+          )}
+
+          {activeModule === 'translate' && (
+            <TranslatorView
+              language={language}
+              copy={copy}
+              localOnlyMode={localOnlyMode}
+              onDisableLocalOnly={() => setLocalOnlyMode(false)}
+              onSendToMessageScanner={handleSendToMessageScanner}
             />
           )}
 

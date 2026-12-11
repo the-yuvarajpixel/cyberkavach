@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Lock, RotateCcw, Search, WifiOff } from 'lucide-react';
 import type { AnalysisReport, SupportedLanguage } from '../types/cyberkavach';
 import { SAMPLE_MESSAGES, type UiCopy } from '../data/translations';
@@ -10,6 +10,8 @@ interface MessageScannerViewProps {
   language: SupportedLanguage;
   copy: UiCopy;
   localOnlyMode: boolean;
+  prefillText?: string | null;
+  onClearPrefill?: () => void;
   onScanCompleted: (report: AnalysisReport, rawInput: string) => void;
   onPrefillCommunityReport: (prefill: {
     title: string;
@@ -24,14 +26,25 @@ export const MessageScannerView: React.FC<MessageScannerViewProps> = ({
   language,
   copy,
   localOnlyMode,
+  prefillText,
+  onClearPrefill,
   onScanCompleted,
   onPrefillCommunityReport,
 }) => {
-  const [messageText, setMessageText] = useState('');
+  const [messageText, setMessageText] = useState(prefillText ?? '');
   const [redactPii, setRedactPii] = useState(true);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [report, setReport] = useState<AnalysisReport | null>(null);
+
+  useEffect(() => {
+    if (prefillText) {
+      setMessageText(prefillText);
+      setValidationError(null);
+      setReport(null);
+      onClearPrefill?.();
+    }
+  }, [prefillText, onClearPrefill]);
 
   const liveRedaction = useMemo(
     () => (redactPii ? redactSensitiveInfo(messageText) : { redactedText: messageText, redactionCount: 0, detectedTypes: [] }),

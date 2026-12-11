@@ -8,9 +8,21 @@ import type {
 } from '../utils/threatEngine';
 import type { RedactionResult } from '../utils/privacy';
 
+import type { TranslationLanguageCode } from '../utils/translationHelpers';
+
 export type SupportedLanguage = 'en' | 'hi' | 'ta' | 'te' | 'bn' | 'mr';
 
-export type ActiveModule = 'overview' | 'message' | 'url' | 'qr' | 'community';
+export type ActiveModule = 'overview' | 'message' | 'url' | 'qr' | 'translate' | 'community';
+
+export interface TextTranslationResult {
+  detectedLanguage: string;
+  targetLanguage: TranslationLanguageCode;
+  targetLanguageLabel: string;
+  translatedText: string;
+  safetyToneNote: string;
+  redaction: RedactionResult;
+  translatedAt: string;
+}
 
 export interface AiRedFlag {
   title: string;
