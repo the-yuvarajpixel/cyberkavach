@@ -7,7 +7,6 @@ import {
   MessageSquareWarning,
   Moon,
   QrCode,
-  Shield,
   Sun,
   Type as TypeIcon,
   Users,
@@ -25,6 +24,7 @@ import type {
   AnalysisReport,
   CommunityScamReport,
   ScanHistoryItem,
+  ScanType,
   SupportedLanguage,
   TextTranslationResult,
   TranslationHistoryItem,
@@ -49,6 +49,7 @@ import {
 } from './services/cyberkavachService';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AccountMenu } from './components/AccountMenu';
+import { CyberkavachLogo } from './components/CyberkavachLogo';
 import { SignInModal } from './components/SignInModal';
 import { OverviewView } from './components/OverviewView';
 import { MessageScannerView } from './components/MessageScannerView';
@@ -118,6 +119,8 @@ function CyberkavachApp() {
   const [isLoadingReports, setIsLoadingReports] = useState(true);
   const [reportPrefill, setReportPrefill] = useState<CommunityReportPrefill | null>(null);
   const [messagePrefill, setMessagePrefill] = useState<string | null>(null);
+  const [urlPrefill, setUrlPrefill] = useState<string | null>(null);
+  const [qrPrefill, setQrPrefill] = useState<string | null>(null);
 
   const hydratedUidRef = useRef<string | null>(null);
   const lastSavedPrefsRef = useRef<string>('');
@@ -409,6 +412,21 @@ function CyberkavachApp() {
     setActiveModule('message');
   }, []);
 
+  const handleQuickCheck = useCallback((channel: ScanType, input: string) => {
+    if (channel === 'url') {
+      setUrlPrefill(input);
+      setActiveModule('url');
+      return;
+    }
+    if (channel === 'qr') {
+      setQrPrefill(input);
+      setActiveModule('qr');
+      return;
+    }
+    setMessagePrefill(input);
+    setActiveModule('message');
+  }, []);
+
   const navItems: Array<{ id: ActiveModule; label: string; Icon: React.ElementType }> = [
     { id: 'overview', label: copy.navOverview, Icon: LayoutDashboard },
     { id: 'message', label: copy.navMessage, Icon: MessageSquareWarning },
@@ -429,38 +447,79 @@ function CyberkavachApp() {
     <div className="min-h-screen bg-slate-50 dark:bg-[#0c192b] text-slate-900 dark:text-[#e6f0fa] flex flex-col lg:flex-row">
       {/* Desktop Sidebar Navigation */}
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-[#102036] border-r border-slate-200 dark:border-[#223650]">
-        <div className="h-16 px-6 flex items-center gap-2.5 border-b border-slate-200 dark:border-[#223650]">
-          <Shield className="w-5 h-5 text-blue-700 dark:text-[#42dcbe] shrink-0" aria-hidden="true" />
-          <span className="text-base font-bold tracking-tight text-slate-900 dark:text-[#42dcbe] whitespace-nowrap">
-            CYBERKAVACH
-          </span>
+        <div className="h-16 px-5 flex items-center border-b border-slate-200 dark:border-[#223650]">
+          <button
+            type="button"
+            onClick={() => navigateTo('overview')}
+            className="inline-flex items-center gap-2.5 text-left group rounded-lg py-1 pr-2 whitespace-nowrap shrink-0"
+          >
+            <CyberkavachLogo size={26} />
+            <span className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-[#e6f0fa] group-hover:text-blue-700 dark:group-hover:text-[#42dcbe] transition-colors whitespace-nowrap">
+              CYBER<span className="text-blue-700 dark:text-[#42dcbe]">KAVACH</span>
+            </span>
+          </button>
         </div>
 
-        <nav aria-label="Primary modules" className="flex-1 p-4 space-y-1">
-          {navItems.map(({ id, label, Icon }) => {
-            const active = activeModule === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => navigateTo(id)}
-                aria-current={active ? 'page' : undefined}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-blue-50 dark:bg-[#18314f] text-blue-800 dark:text-[#42dcbe]'
-                    : 'text-slate-600 dark:text-[#b6c7d8] hover:bg-slate-100 dark:hover:bg-[#162942] hover:text-slate-900 dark:hover:text-[#e6f0fa]'
-                }`}
-              >
-                <Icon
-                  className={`w-4 h-4 shrink-0 ${
-                    active ? 'text-blue-700 dark:text-[#42dcbe]' : 'text-slate-400 dark:text-[#7f97b0]'
+        <nav aria-label="Primary modules" className="flex-1 p-4 space-y-5 overflow-y-auto">
+          <div className="space-y-1">
+            <p className="px-3.5 pb-1 text-[11px] font-medium text-slate-400 dark:text-[#7f97b0]">
+              Protection Workspace
+            </p>
+            {navItems.slice(0, 4).map(({ id, label, Icon }) => {
+              const active = activeModule === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => navigateTo(id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-blue-50 dark:bg-[#18314f] text-blue-800 dark:text-[#42dcbe]'
+                      : 'text-slate-600 dark:text-[#b6c7d8] hover:bg-slate-100 dark:hover:bg-[#162942] hover:text-slate-900 dark:hover:text-[#e6f0fa]'
                   }`}
-                  aria-hidden="true"
-                />
-                <span className="truncate">{label}</span>
-              </button>
-            );
-          })}
+                >
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      active ? 'text-blue-700 dark:text-[#42dcbe]' : 'text-slate-400 dark:text-[#7f97b0]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-[#1d324c]">
+            <p className="px-3.5 pb-1 text-[11px] font-medium text-slate-400 dark:text-[#7f97b0]">
+              Translate &amp; Community
+            </p>
+            {navItems.slice(4).map(({ id, label, Icon }) => {
+              const active = activeModule === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => navigateTo(id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-blue-50 dark:bg-[#18314f] text-blue-800 dark:text-[#42dcbe]'
+                      : 'text-slate-600 dark:text-[#b6c7d8] hover:bg-slate-100 dark:hover:bg-[#162942] hover:text-slate-900 dark:hover:text-[#e6f0fa]'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      active ? 'text-blue-700 dark:text-[#42dcbe]' : 'text-slate-400 dark:text-[#7f97b0]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </div>
         </nav>
 
         {/* Sidebar Accessibility, Offline Mode, Theme & Language Controls */}
@@ -558,9 +617,11 @@ function CyberkavachApp() {
           />
           <div className="relative w-72 max-w-[85vw] bg-white dark:bg-[#102036] h-full flex flex-col shadow-xl border-r border-slate-200 dark:border-[#223650]">
             <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200 dark:border-[#223650]">
-              <div className="flex items-center gap-2">
-                <Shield className="w-5 h-5 text-blue-700 dark:text-[#42dcbe]" aria-hidden="true" />
-                <span className="text-base font-bold text-slate-900 dark:text-[#42dcbe]">CYBERKAVACH</span>
+              <div className="flex items-center gap-2.5">
+                <CyberkavachLogo size={24} />
+                <span className="text-[15px] font-bold tracking-tight text-slate-900 dark:text-[#e6f0fa] whitespace-nowrap">
+                  CYBER<span className="text-blue-700 dark:text-[#42dcbe]">KAVACH</span>
+                </span>
               </div>
               <button
                 type="button"
@@ -661,9 +722,16 @@ function CyberkavachApp() {
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="font-bold tracking-tight text-slate-900 dark:text-[#42dcbe] lg:hidden whitespace-nowrap">
-                CYBERKAVACH
-              </span>
+              <button
+                type="button"
+                onClick={() => navigateTo('overview')}
+                className="inline-flex items-center gap-2 lg:hidden whitespace-nowrap shrink-0"
+              >
+                <CyberkavachLogo size={22} />
+                <span className="font-bold tracking-tight text-slate-900 dark:text-[#e6f0fa]">
+                  CYBER<span className="text-blue-700 dark:text-[#42dcbe]">KAVACH</span>
+                </span>
+              </button>
               <span className="text-slate-400 dark:text-[#7f97b0] hidden lg:inline" aria-hidden="true">
                 CYBERKAVACH
               </span>
@@ -799,6 +867,7 @@ function CyberkavachApp() {
               localOnlyMode={localOnlyMode}
               onToggleLocalOnly={() => setLocalOnlyMode((prev) => !prev)}
               onNavigate={navigateTo}
+              onQuickCheck={handleQuickCheck}
               onDeleteHistoryItem={(item) => void handleDeleteHistoryItem(item)}
               onClearLocalHistory={handleClearLocalHistory}
             />
@@ -821,6 +890,8 @@ function CyberkavachApp() {
               language={language}
               copy={copy}
               localOnlyMode={localOnlyMode}
+              prefillUrl={urlPrefill}
+              onClearPrefill={() => setUrlPrefill(null)}
               onScanCompleted={(rep, raw) => void handleScanCompleted(rep, raw)}
               onPrefillCommunityReport={handlePrefillCommunityReport}
             />
@@ -831,6 +902,8 @@ function CyberkavachApp() {
               language={language}
               copy={copy}
               localOnlyMode={localOnlyMode}
+              prefillPayload={qrPrefill}
+              onClearPrefill={() => setQrPrefill(null)}
               onScanCompleted={(rep, raw) => void handleScanCompleted(rep, raw)}
               onPrefillCommunityReport={handlePrefillCommunityReport}
             />

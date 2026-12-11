@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Lock, RotateCcw, Search, WifiOff } from 'lucide-react';
+import { ClipboardPaste, Lock, RotateCcw, Search, WifiOff } from 'lucide-react';
 import type { AnalysisReport, SupportedLanguage } from '../types/cyberkavach';
 import { SAMPLE_MESSAGES, type UiCopy } from '../data/translations';
 import { redactSensitiveInfo } from '../utils/privacy';
@@ -45,6 +45,18 @@ export const MessageScannerView: React.FC<MessageScannerViewProps> = ({
       onClearPrefill?.();
     }
   }, [prefillText, onClearPrefill]);
+
+  const handlePasteClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) {
+        setMessageText(text.trim());
+        setValidationError(null);
+      }
+    } catch {
+      // Clipboard access denied or unavailable
+    }
+  };
 
   const liveRedaction = useMemo(
     () => (redactPii ? redactSensitiveInfo(messageText) : { redactedText: messageText, redactionCount: 0, detectedTypes: [] }),
@@ -132,9 +144,19 @@ export const MessageScannerView: React.FC<MessageScannerViewProps> = ({
               >
                 Suspicious SMS, Email, or Chat Message
               </label>
-              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-[#8ea5bc]">
-                {messageText.length}/4000
-              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void handlePasteClipboard()}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-[#42dcbe] hover:underline whitespace-nowrap"
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" aria-hidden="true" />
+                  Paste
+                </button>
+                <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-[#8ea5bc]">
+                  {messageText.length}/4000
+                </span>
+              </div>
             </div>
             <textarea
               id="scam-message-input"

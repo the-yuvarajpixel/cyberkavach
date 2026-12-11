@@ -10,6 +10,7 @@ import type { RedactionResult } from '../utils/privacy';
 
 import type { TranslationLanguageCode } from '../utils/translationHelpers';
 
+export type { ScanType };
 export type SupportedLanguage = 'en' | 'hi' | 'ta' | 'te' | 'bn' | 'mr';
 
 export type ActiveModule = 'overview' | 'message' | 'url' | 'qr' | 'translate' | 'community';

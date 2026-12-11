@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Globe, RotateCcw, Search, WifiOff } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ClipboardPaste, Globe, RotateCcw, Search, WifiOff } from 'lucide-react';
 import type { AnalysisReport, SupportedLanguage } from '../types/cyberkavach';
 import { SAMPLE_URLS, type UiCopy } from '../data/translations';
 import { analyzeDigitalContent } from '../services/cyberkavachService';
@@ -9,6 +9,8 @@ interface UrlScannerViewProps {
   language: SupportedLanguage;
   copy: UiCopy;
   localOnlyMode: boolean;
+  prefillUrl?: string | null;
+  onClearPrefill?: () => void;
   onScanCompleted: (report: AnalysisReport, rawInput: string) => void;
   onPrefillCommunityReport: (prefill: {
     title: string;
@@ -23,13 +25,36 @@ export const UrlScannerView: React.FC<UrlScannerViewProps> = ({
   language,
   copy,
   localOnlyMode,
+  prefillUrl,
+  onClearPrefill,
   onScanCompleted,
   onPrefillCommunityReport,
 }) => {
-  const [urlInput, setUrlInput] = useState('');
+  const [urlInput, setUrlInput] = useState(prefillUrl ?? '');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [report, setReport] = useState<AnalysisReport | null>(null);
+
+  useEffect(() => {
+    if (prefillUrl) {
+      setUrlInput(prefillUrl);
+      setValidationError(null);
+      setReport(null);
+      onClearPrefill?.();
+    }
+  }, [prefillUrl, onClearPrefill]);
+
+  const handlePasteClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) {
+        setUrlInput(text.trim());
+        setValidationError(null);
+      }
+    } catch {
+      // Clipboard access denied or unavailable
+    }
+  };
 
   const runScan = async (overrideUrl?: string) => {
     const target = (overrideUrl ?? urlInput).trim();
@@ -104,12 +129,22 @@ export const UrlScannerView: React.FC<UrlScannerViewProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <label
-              htmlFor="phishing-url-input"
-              className="text-sm font-medium text-slate-900 dark:text-[#e6f0fa]"
-            >
-              Website URL to Inspect
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="phishing-url-input"
+                className="text-sm font-medium text-slate-900 dark:text-[#e6f0fa]"
+              >
+                Website URL to Inspect
+              </label>
+              <button
+                type="button"
+                onClick={() => void handlePasteClipboard()}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 dark:text-[#42dcbe] hover:underline whitespace-nowrap"
+              >
+                <ClipboardPaste className="w-3.5 h-3.5" aria-hidden="true" />
+                Paste
+              </button>
+            </div>
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
                 <Globe

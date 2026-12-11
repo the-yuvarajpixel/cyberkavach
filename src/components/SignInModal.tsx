@@ -5,7 +5,6 @@ import {
   KeyRound,
   Loader2,
   Mail,
-  Shield,
   UserCheck,
   UserRound,
   X,
@@ -16,6 +15,7 @@ import {
   validateEmailAddress,
   validatePassword,
 } from '../utils/authHelpers';
+import { CyberkavachLogo } from './CyberkavachLogo';
 
 export const SignInModal: React.FC = () => {
   const {
@@ -131,8 +131,8 @@ export const SignInModal: React.FC = () => {
         {/* Header */}
         <div className="px-6 pt-5 pb-4 border-b border-slate-100 dark:border-[#1d324c] flex items-start justify-between gap-3">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-[#42dcbe]">
-              <Shield className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-blue-700 dark:text-[#42dcbe]">
+              <CyberkavachLogo size={20} />
               <span>CYBERKAVACH Account</span>
             </div>
             <h2

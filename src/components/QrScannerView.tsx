@@ -11,6 +11,8 @@ interface QrScannerViewProps {
   language: SupportedLanguage;
   copy: UiCopy;
   localOnlyMode: boolean;
+  prefillPayload?: string | null;
+  onClearPrefill?: () => void;
   onScanCompleted: (report: AnalysisReport, rawInput: string) => void;
   onPrefillCommunityReport: (prefill: {
     title: string;
@@ -21,17 +23,19 @@ interface QrScannerViewProps {
   }) => void;
 }
 
-const QR_GUIDE_IMAGE = '/src/assets/images/qr_safety_guide_1796981811654.jpg';
+const QR_GUIDE_IMAGE = '/src/assets/images/qr_payment_verify_guide_1796992678879.jpg';
 
 export const QrScannerView: React.FC<QrScannerViewProps> = ({
   language,
   copy,
   localOnlyMode,
+  prefillPayload,
+  onClearPrefill,
   onScanCompleted,
   onPrefillCommunityReport,
 }) => {
-  const [decodedPayload, setDecodedPayload] = useState('');
-  const [manualPayload, setManualPayload] = useState('');
+  const [decodedPayload, setDecodedPayload] = useState(prefillPayload ?? '');
+  const [manualPayload, setManualPayload] = useState(prefillPayload ?? '');
   const [qrPreviewDataUrl, setQrPreviewDataUrl] = useState<string | null>(null);
   const [decodeStatus, setDecodeStatus] = useState<string | null>(null);
   const [decodeError, setDecodeError] = useState<string | null>(null);
@@ -60,6 +64,16 @@ export const QrScannerView: React.FC<QrScannerViewProps> = ({
   useEffect(() => {
     return () => stopCamera();
   }, []);
+
+  useEffect(() => {
+    if (prefillPayload) {
+      setManualPayload(prefillPayload);
+      setDecodedPayload(prefillPayload);
+      setDecodeError(null);
+      setDecodeStatus('Loaded from Instant Smart Check — ready to inspect without opening.');
+      onClearPrefill?.();
+    }
+  }, [prefillPayload, onClearPrefill]);
 
   const inspectDecodedPayload = async (payload: string) => {
     const trimmed = payload.trim();
@@ -356,10 +370,10 @@ export const QrScannerView: React.FC<QrScannerViewProps> = ({
             {!guideImgFailed ? (
               <img
                 src={QR_GUIDE_IMAGE}
-                alt="Person scanning a cafe tabletop QR payment standee"
+                alt="Person calmly inspecting a matte black tabletop QR payment standee at a sunlit cafe counter"
                 referrerPolicy="no-referrer"
                 onError={() => setGuideImgFailed(true)}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-cover object-center"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-slate-500 dark:text-[#8ea5bc]">
