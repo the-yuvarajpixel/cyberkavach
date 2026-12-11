@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Globe,
@@ -29,16 +29,26 @@ import type {
   CommunityScamReport,
   ScanHistoryItem,
   SupportedLanguage,
+  TextTranslationResult,
+  TranslationHistoryItem,
 } from './types/cyberkavach';
+import type { TranslationLanguageCode } from './utils/translationHelpers';
 import {
   clearLocalScanHistory,
+  clearLocalTranslationHistory,
   deleteCloudScanRecord,
+  deleteCloudTranslationRecord,
   fetchCloudScanHistory,
+  fetchCloudTranslationHistory,
   fetchCommunityScamReports,
   loadLocalScanHistory,
+  loadLocalTranslationHistory,
   saveCloudScanRecord,
+  saveCloudTranslationRecord,
   saveLocalScanHistory,
+  saveLocalTranslationHistory,
   syncUserProfile,
+  updateCloudUserPreferences,
 } from './services/cyberkavachService';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OverviewView } from './components/OverviewView';
@@ -69,6 +79,8 @@ function readBooleanStorage(key: string, fallback: boolean): boolean {
 function CyberkavachApp() {
   const [activeModule, setActiveModule] = useState<ActiveModule>('overview');
   const [language, setLanguage] = useState<SupportedLanguage>('en');
+  const [defaultTranslationTarget, setDefaultTranslationTarget] =
+    useState<TranslationLanguageCode>('hi');
   const [largeTextMode, setLargeTextMode] = useState(false);
   const [darkMode, setDarkMode] = useState<boolean>(() =>
     readBooleanStorage(THEME_STORAGE_KEY, false)
@@ -85,6 +97,9 @@ function CyberkavachApp() {
   const [scanHistory, setScanHistory] = useState<ScanHistoryItem[]>(() =>
     loadLocalScanHistory()
   );
+  const [translationHistory, setTranslationHistory] = useState<TranslationHistoryItem[]>(() =>
+    loadLocalTranslationHistory()
+  );
   const [totalRedactions, setTotalRedactions] = useState(0);
   const [communityReports, setCommunityReports] = useState<CommunityScamReport[]>(
     SEEDED_COMMUNITY_REPORTS
@@ -92,6 +107,9 @@ function CyberkavachApp() {
   const [isLoadingReports, setIsLoadingReports] = useState(true);
   const [reportPrefill, setReportPrefill] = useState<CommunityReportPrefill | null>(null);
   const [messagePrefill, setMessagePrefill] = useState<string | null>(null);
+
+  const hydratedUidRef = useRef<string | null>(null);
+  const lastSavedPrefsRef = useRef<string>('');
 
   const copy = UI_TRANSLATIONS[language];
 
@@ -162,26 +180,47 @@ function CyberkavachApp() {
     };
   }, []);
 
-  // Sync profile and load cloud scan history when authenticated
+  // Sync profile preferences and load cloud scan + translation history when authenticated
   useEffect(() => {
     if (!authReady) return;
     if (!user) {
+      hydratedUidRef.current = null;
+      lastSavedPrefsRef.current = '';
       setScanHistory(loadLocalScanHistory());
+      setTranslationHistory(loadLocalTranslationHistory());
       return;
     }
 
     let cancelled = false;
     const loadUserWorkspace = async () => {
       try {
-        await syncUserProfile(user, {
+        const hydratedPrefs = await syncUserProfile(user, {
           preferredLanguage: language,
+          defaultTranslationTarget,
           largeTextMode,
+          darkMode,
+          localOnlyMode,
         });
-        const cloudScans = await fetchCloudScanHistory(user.uid);
+        if (!cancelled) {
+          setLanguage(hydratedPrefs.preferredLanguage);
+          setDefaultTranslationTarget(hydratedPrefs.defaultTranslationTarget);
+          setLargeTextMode(hydratedPrefs.largeTextMode);
+          setDarkMode(hydratedPrefs.darkMode);
+          setLocalOnlyMode(hydratedPrefs.localOnlyMode);
+          lastSavedPrefsRef.current = JSON.stringify(hydratedPrefs);
+          hydratedUidRef.current = user.uid;
+        }
+
+        const [cloudScans, cloudTranslations] = await Promise.all([
+          fetchCloudScanHistory(user.uid),
+          fetchCloudTranslationHistory(user.uid),
+        ]);
         if (!cancelled) {
           const localScans = loadLocalScanHistory();
-          const combined = [...cloudScans, ...localScans].slice(0, 25);
-          setScanHistory(combined);
+          setScanHistory([...cloudScans, ...localScans].slice(0, 25));
+
+          const localTranslations = loadLocalTranslationHistory();
+          setTranslationHistory([...cloudTranslations, ...localTranslations].slice(0, 25));
         }
       } catch (err) {
         console.error('Failed to sync user workspace:', err);
@@ -192,6 +231,29 @@ function CyberkavachApp() {
       cancelled = true;
     };
   }, [authReady, user]);
+
+  // Debounced cloud sync whenever a signed-in user updates preferences (quota-efficient)
+  useEffect(() => {
+    if (!user || hydratedUidRef.current !== user.uid) return;
+    const currentPrefs = {
+      preferredLanguage: language,
+      defaultTranslationTarget,
+      largeTextMode,
+      darkMode,
+      localOnlyMode,
+    };
+    const serialized = JSON.stringify(currentPrefs);
+    if (serialized === lastSavedPrefsRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      lastSavedPrefsRef.current = serialized;
+      void updateCloudUserPreferences(user, currentPrefs).catch((err) => {
+        console.error('Failed to persist user preferences:', err);
+      });
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [user, language, defaultTranslationTarget, largeTextMode, darkMode, localOnlyMode]);
 
   const handleSignIn = async () => {
     setAuthError(null);
@@ -278,6 +340,79 @@ function CyberkavachApp() {
   const handleClearLocalHistory = () => {
     clearLocalScanHistory();
     setScanHistory((prev) => prev.filter((x) => x.source !== 'local'));
+  };
+
+  const handleTranslationCompleted = useCallback(
+    async (rawSourceText: string, result: TextTranslationResult) => {
+      if (result.redaction.redactionCount > 0) {
+        setTotalRedactions((prev) => prev + result.redaction.redactionCount);
+      }
+
+      const sourceSnippet = (
+        redactSensitiveInfo(rawSourceText.trim()).redactedText || 'Translated text'
+      ).slice(0, 235);
+      const translatedSnippet = (
+        redactSensitiveInfo(result.translatedText.trim()).redactedText || 'Translated output'
+      ).slice(0, 395);
+
+      const localItem: TranslationHistoryItem = {
+        id: `local_trn_${Date.now()}`,
+        detectedLanguage: result.detectedLanguage || 'Detected',
+        targetLanguage: result.targetLanguage,
+        sourceSnippet,
+        translatedSnippet,
+        safetyToneNote: (result.safetyToneNote || '').slice(0, 235),
+        createdAt: result.translatedAt,
+        source: 'local',
+      };
+
+      if (user && !localOnlyMode) {
+        try {
+          const savedCloud = await saveCloudTranslationRecord(user.uid, rawSourceText, result);
+          setTranslationHistory((prev) => [savedCloud, ...prev].slice(0, 25));
+          return;
+        } catch (err) {
+          console.error('Falling back to local translation history:', err);
+        }
+      }
+
+      const updatedLocal = saveLocalTranslationHistory(localItem);
+      setTranslationHistory((prev) => {
+        const cloudOnly = prev.filter((item) => item.source === 'cloud');
+        return [...updatedLocal, ...cloudOnly].slice(0, 25);
+      });
+    },
+    [user, localOnlyMode]
+  );
+
+  const handleDeleteTranslationItem = async (item: TranslationHistoryItem) => {
+    if (item.source === 'cloud' && user) {
+      try {
+        await deleteCloudTranslationRecord(user.uid, item.id);
+      } catch (err) {
+        console.error('Failed to delete cloud translation record:', err);
+        return;
+      }
+    }
+    setTranslationHistory((prev) => {
+      const next = prev.filter((x) => x.id !== item.id);
+      if (item.source === 'local') {
+        try {
+          localStorage.setItem(
+            'cyberkavach_local_translation_history_v1',
+            JSON.stringify(next.filter((x) => x.source === 'local'))
+          );
+        } catch {
+          // ignore
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleClearLocalTranslations = () => {
+    clearLocalTranslationHistory();
+    setTranslationHistory((prev) => prev.filter((x) => x.source !== 'local'));
   };
 
   const handlePrefillCommunityReport = useCallback((prefill: CommunityReportPrefill) => {
@@ -665,6 +800,12 @@ function CyberkavachApp() {
               language={language}
               copy={copy}
               localOnlyMode={localOnlyMode}
+              defaultTargetLanguage={defaultTranslationTarget}
+              onDefaultTargetLanguageChange={setDefaultTranslationTarget}
+              translationHistory={translationHistory}
+              onTranslationCompleted={(raw, res) => void handleTranslationCompleted(raw, res)}
+              onDeleteTranslationItem={(item) => void handleDeleteTranslationItem(item)}
+              onClearLocalTranslations={handleClearLocalTranslations}
               onDisableLocalOnly={() => setLocalOnlyMode(false)}
               onSendToMessageScanner={handleSendToMessageScanner}
             />

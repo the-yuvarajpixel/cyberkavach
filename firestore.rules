@@ -43,6 +43,13 @@ service cloud.firestore {
       return lang is string && lang in ['en', 'hi', 'ta', 'te', 'bn', 'mr'];
     }
 
+    function isValidTranslationLanguage(lang) {
+      return lang is string && lang in [
+        'en', 'hi', 'ta', 'te', 'bn', 'mr',
+        'kn', 'ml', 'gu', 'pa', 'es', 'fr', 'ar'
+      ];
+    }
+
     function isValidRiskLevel(level) {
       return level is string && level in ['Safe', 'Low', 'Medium', 'High', 'Critical'];
     }
@@ -67,13 +74,17 @@ service cloud.firestore {
           'uid', 'displayName', 'email', 'preferredLanguage', 'largeTextMode', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'uid', 'displayName', 'email', 'preferredLanguage', 'largeTextMode', 'createdAt', 'updatedAt'
+          'uid', 'displayName', 'email', 'preferredLanguage', 'defaultTranslationTarget',
+          'largeTextMode', 'darkMode', 'localOnlyMode', 'createdAt', 'updatedAt'
         ])
         && data.uid is string && data.uid == userId && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
         && isValidLanguage(data.preferredLanguage)
+        && (!('defaultTranslationTarget' in data) || isValidTranslationLanguage(data.defaultTranslationTarget))
         && data.largeTextMode is bool
+        && (!('darkMode' in data) || data.darkMode is bool)
+        && (!('localOnlyMode' in data) || data.localOnlyMode is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -92,6 +103,24 @@ service cloud.firestore {
         && isValidRiskLevel(data.riskLevel)
         && data.scamType is string && data.scamType.size() >= 1 && data.scamType.size() <= 120
         && isValidLanguage(data.language)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserTranslation(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'detectedLanguage', 'targetLanguage', 'sourceSnippet',
+          'translatedSnippet', 'safetyToneNote', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'detectedLanguage', 'targetLanguage', 'sourceSnippet',
+          'translatedSnippet', 'safetyToneNote', 'createdAt'
+        ])
+        && data.userId is string && data.userId == userId && data.userId == request.auth.uid
+        && data.detectedLanguage is string && data.detectedLanguage.size() >= 1 && data.detectedLanguage.size() <= 60
+        && isValidTranslationLanguage(data.targetLanguage)
+        && data.sourceSnippet is string && data.sourceSnippet.size() >= 1 && data.sourceSnippet.size() <= 240
+        && data.translatedSnippet is string && data.translatedSnippet.size() >= 1 && data.translatedSnippet.size() <= 400
+        && data.safetyToneNote is string && data.safetyToneNote.size() <= 240
         && data.createdAt is timestamp;
     }
 
@@ -150,7 +179,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName', 'email', 'preferredLanguage', 'largeTextMode', 'updatedAt'
+          'displayName', 'email', 'preferredLanguage', 'defaultTranslationTarget',
+          'largeTextMode', 'darkMode', 'localOnlyMode', 'updatedAt'
         ]);
       allow delete: if false;
 
@@ -165,6 +195,19 @@ service cloud.firestore {
           && incoming().createdAt == request.time;
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(scanId) && isOwner(userId);
+      }
+
+      // --- Private User Translation History Subcollection ---
+      match /translations/{translationId} {
+        allow get: if isValidId(userId) && isValidId(translationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(translationId)
+          && isOwner(userId)
+          && isValidUserTranslation(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(translationId) && isOwner(userId);
       }
     }
 

@@ -25,7 +25,17 @@
           "type": "string",
           "enum": ["en", "hi", "ta", "te", "bn", "mr"]
         },
+        "defaultTranslationTarget": {
+          "type": "string",
+          "enum": ["en", "hi", "ta", "te", "bn", "mr", "kn", "ml", "gu", "pa", "es", "fr", "ar"]
+        },
         "largeTextMode": {
+          "type": "boolean"
+        },
+        "darkMode": {
+          "type": "boolean"
+        },
+        "localOnlyMode": {
           "type": "boolean"
         },
         "createdAt": {
@@ -81,6 +91,48 @@
         }
       },
       "required": ["userId", "scanType", "previewSnippet", "riskScore", "riskLevel", "scamType", "language", "createdAt"]
+    },
+    "UserTranslationRecord": {
+      "title": "UserTranslationRecord",
+      "description": "Privacy-redacted personal message translation history record belonging to a single authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "detectedLanguage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "targetLanguage": {
+          "type": "string",
+          "enum": ["en", "hi", "ta", "te", "bn", "mr", "kn", "ml", "gu", "pa", "es", "fr", "ar"]
+        },
+        "sourceSnippet": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "translatedSnippet": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "safetyToneNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "detectedLanguage", "targetLanguage", "sourceSnippet", "translatedSnippet", "safetyToneNote", "createdAt"]
     },
     "CommunityScamReport": {
       "title": "CommunityScamReport",
@@ -171,11 +223,15 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Owner-only user settings and profile document containing PII."
+      "description": "Owner-only user settings (language, translation target, dark theme, local-only, large text) and profile document containing PII."
     },
     "/users/{userId}/scans/{scanId}": {
       "schema": { "$ref": "#/entities/UserScanRecord" },
       "description": "Owner-only redacted scan history records."
+    },
+    "/users/{userId}/translations/{translationId}": {
+      "schema": { "$ref": "#/entities/UserTranslationRecord" },
+      "description": "Owner-only redacted message translation history records."
     },
     "/scamReports/{reportId}": {
       "schema": { "$ref": "#/entities/CommunityScamReport" },

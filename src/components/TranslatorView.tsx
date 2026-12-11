@@ -8,9 +8,14 @@ import {
   Lock,
   RotateCcw,
   ShieldAlert,
+  Trash2,
   WifiOff,
 } from 'lucide-react';
-import type { SupportedLanguage, TextTranslationResult } from '../types/cyberkavach';
+import type {
+  SupportedLanguage,
+  TextTranslationResult,
+  TranslationHistoryItem,
+} from '../types/cyberkavach';
 import type { UiCopy } from '../data/translations';
 import { redactSensitiveInfo } from '../utils/privacy';
 import {
@@ -25,6 +30,12 @@ interface TranslatorViewProps {
   language: SupportedLanguage;
   copy: UiCopy;
   localOnlyMode: boolean;
+  defaultTargetLanguage: TranslationLanguageCode;
+  onDefaultTargetLanguageChange: (lang: TranslationLanguageCode) => void;
+  translationHistory: TranslationHistoryItem[];
+  onTranslationCompleted: (rawSourceText: string, result: TextTranslationResult) => void;
+  onDeleteTranslationItem: (item: TranslationHistoryItem) => void;
+  onClearLocalTranslations: () => void;
   onDisableLocalOnly: () => void;
   onSendToMessageScanner: (text: string) => void;
 }
@@ -70,12 +81,18 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({
   language,
   copy,
   localOnlyMode,
+  defaultTargetLanguage,
+  onDefaultTargetLanguageChange,
+  translationHistory,
+  onTranslationCompleted,
+  onDeleteTranslationItem,
+  onClearLocalTranslations,
   onDisableLocalOnly,
   onSendToMessageScanner,
 }) => {
   const [sourceLanguage, setSourceLanguage] = useState<TranslationLanguageCode | 'auto'>('auto');
   const [targetLanguage, setTargetLanguage] = useState<TranslationLanguageCode>(
-    language === 'en' ? 'hi' : language
+    defaultTargetLanguage
   );
   const [sourceText, setSourceText] = useState('');
   const [redactPii, setRedactPii] = useState(true);
@@ -84,7 +101,12 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({
   const [result, setResult] = useState<TextTranslationResult | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // Sync default target language when user changes the global UI language
+  // Sync default target language when cloud preferences hydrate
+  useEffect(() => {
+    setTargetLanguage(defaultTargetLanguage);
+  }, [defaultTargetLanguage]);
+
+  // Keep target aligned if user explicitly switches global UI language to a regional language
   useEffect(() => {
     if (language !== 'en') {
       setTargetLanguage(language);
@@ -135,6 +157,7 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({
         redactPii,
       });
       setResult(translated);
+      onTranslationCompleted(validation.normalizedText, translated);
     } catch (err: unknown) {
       setError(
         err instanceof Error
@@ -260,7 +283,11 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({
               <select
                 id="translator-target-lang"
                 value={targetLanguage}
-                onChange={(e) => setTargetLanguage(e.target.value as TranslationLanguageCode)}
+                onChange={(e) => {
+                  const nextLang = e.target.value as TranslationLanguageCode;
+                  setTargetLanguage(nextLang);
+                  onDefaultTargetLanguageChange(nextLang);
+                }}
                 className="w-full rounded-lg border border-slate-300 dark:border-[#2c4666] bg-white dark:bg-[#0c192b] px-3 py-2.5 text-sm text-slate-900 dark:text-[#e6f0fa] focus:border-blue-600 dark:focus:border-[#42dcbe] focus:outline-none"
               >
                 {TRANSLATION_LANGUAGES.map((lang) => (
@@ -452,6 +479,93 @@ export const TranslatorView: React.FC<TranslatorViewProps> = ({
           </div>
         </section>
       )}
+
+      {/* Synced Recent Translations History */}
+      <section
+        aria-label="Recent redacted translations"
+        data-testid="translation-history-section"
+        className="bg-white dark:bg-[#112238] border border-slate-200 dark:border-[#243b57] rounded-xl overflow-hidden"
+      >
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-[#243b57] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-[#e6f0fa]">
+              Recent Redacted Translations
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-[#9cb2c9]">
+              Synced privately when signed in. Personal numbers and OTPs are always stripped before saving.
+            </p>
+          </div>
+          {translationHistory.some((item) => item.source === 'local') && (
+            <button
+              type="button"
+              onClick={onClearLocalTranslations}
+              className="text-xs font-medium text-slate-600 dark:text-[#9cb2c9] hover:text-red-700 dark:hover:text-red-300 transition-colors whitespace-nowrap shrink-0"
+            >
+              Clear local history
+            </button>
+          )}
+        </div>
+
+        {translationHistory.length === 0 ? (
+          <div className="p-6 text-center text-xs text-slate-500 dark:text-[#9cb2c9]">
+            No translations recorded yet. Translate a message above to save a redacted summary here.
+          </div>
+        ) : (
+          <ul className="divide-y divide-slate-100 dark:divide-[#1d324c]">
+            {translationHistory.slice(0, 8).map((item) => {
+              const targetMeta = getTranslationLanguageOption(item.targetLanguage);
+              return (
+                <li
+                  key={item.id}
+                  className="px-6 py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-[#162942]/60 transition-colors"
+                >
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-[#9cb2c9]">
+                      <span className="font-semibold text-slate-800 dark:text-[#e6f0fa]">
+                        {item.detectedLanguage}
+                      </span>
+                      <span aria-hidden="true">→</span>
+                      <span className="font-medium text-blue-700 dark:text-[#42dcbe]">
+                        {targetMeta.nativeLabel} ({targetMeta.label})
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{item.source === 'cloud' ? 'Cloud synced' : 'Local browser'}</span>
+                    </div>
+                    <p
+                      dir={targetMeta.dir}
+                      className="text-sm text-slate-900 dark:text-[#e6f0fa] leading-relaxed line-clamp-2"
+                    >
+                      {item.translatedSnippet}
+                    </p>
+                    <p className="text-xs font-mono text-slate-500 dark:text-[#8ea5bc] truncate">
+                      Source: {item.sourceSnippet}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onSendToMessageScanner(item.translatedSnippet)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-[#e6f0fa] bg-white dark:bg-[#162942] border border-slate-300 dark:border-[#2f4b6e] hover:bg-slate-50 dark:hover:bg-[#1d3452] rounded-md transition-colors whitespace-nowrap"
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 text-blue-700 dark:text-[#42dcbe]" aria-hidden="true" />
+                      Scan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteTranslationItem(item)}
+                      aria-label={`Delete translation to ${targetMeta.label}`}
+                      className="p-1.5 text-slate-400 dark:text-[#8ea5bc] hover:text-red-700 dark:hover:text-red-300 rounded transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   );
 };

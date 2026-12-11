@@ -24,6 +24,8 @@ import type {
   ScanHistoryItem,
   SupportedLanguage,
   TextTranslationResult,
+  TranslationHistoryItem,
+  UserPreferences,
 } from '../types/cyberkavach';
 import {
   analyzeMessageHeuristics,
@@ -36,12 +38,14 @@ import {
 } from '../utils/threatEngine';
 import { redactSensitiveInfo } from '../utils/privacy';
 import {
+  isSupportedTranslationLanguage,
   mergeTranslatedReportFields,
   type TranslatedReportPayload,
   type TranslationLanguageCode,
 } from '../utils/translationHelpers';
 
 const LOCAL_HISTORY_KEY = 'cyberkavach_local_scan_history_v1';
+const LOCAL_TRANSLATIONS_KEY = 'cyberkavach_local_translation_history_v1';
 export const ADMIN_EMAIL = 'yuvimyuvarajyuva@gmail.com';
 
 export function isAdminUser(user: User | null): boolean {
@@ -271,11 +275,44 @@ export function clearLocalScanHistory(): void {
   }
 }
 
+// --- Local Translation History (Privacy-first browser fallback) ---
+export function loadLocalTranslationHistory(): TranslationHistoryItem[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_TRANSLATIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.slice(0, 20) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalTranslationHistory(item: TranslationHistoryItem): TranslationHistoryItem[] {
+  const existing = loadLocalTranslationHistory();
+  const updated = [item, ...existing.filter((x) => x.id !== item.id)].slice(0, 20);
+  try {
+    localStorage.setItem(LOCAL_TRANSLATIONS_KEY, JSON.stringify(updated));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return updated;
+}
+
+export function clearLocalTranslationHistory(): void {
+  try {
+    localStorage.removeItem(LOCAL_TRANSLATIONS_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 // --- Firestore User Profile & Preferences ---
+const UI_LANG_SET = new Set<SupportedLanguage>(['en', 'hi', 'ta', 'te', 'bn', 'mr']);
+
 export async function syncUserProfile(
   user: User,
-  prefs: { preferredLanguage: SupportedLanguage; largeTextMode: boolean }
-): Promise<void> {
+  defaults: UserPreferences
+): Promise<UserPreferences> {
   const path = `users/${user.uid}`;
   try {
     const userRef = doc(db, 'users', user.uid);
@@ -288,22 +325,161 @@ export async function syncUserProfile(
         uid: user.uid,
         displayName,
         email,
-        preferredLanguage: prefs.preferredLanguage,
-        largeTextMode: prefs.largeTextMode,
+        preferredLanguage: defaults.preferredLanguage,
+        defaultTranslationTarget: defaults.defaultTranslationTarget,
+        largeTextMode: defaults.largeTextMode,
+        darkMode: defaults.darkMode,
+        localOnlyMode: defaults.localOnlyMode,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-    } else {
+      return defaults;
+    }
+
+    const data = snap.data();
+    const hydrated: UserPreferences = {
+      preferredLanguage: UI_LANG_SET.has(data.preferredLanguage as SupportedLanguage)
+        ? (data.preferredLanguage as SupportedLanguage)
+        : defaults.preferredLanguage,
+      defaultTranslationTarget:
+        typeof data.defaultTranslationTarget === 'string' &&
+        isSupportedTranslationLanguage(data.defaultTranslationTarget)
+          ? data.defaultTranslationTarget
+          : defaults.defaultTranslationTarget,
+      largeTextMode:
+        typeof data.largeTextMode === 'boolean' ? data.largeTextMode : defaults.largeTextMode,
+      darkMode: typeof data.darkMode === 'boolean' ? data.darkMode : defaults.darkMode,
+      localOnlyMode:
+        typeof data.localOnlyMode === 'boolean' ? data.localOnlyMode : defaults.localOnlyMode,
+    };
+
+    // Only write back if profile metadata or missing preference fields need backfilling
+    const needsBackfill =
+      data.displayName !== displayName ||
+      data.email !== email ||
+      typeof data.darkMode !== 'boolean' ||
+      typeof data.localOnlyMode !== 'boolean' ||
+      typeof data.defaultTranslationTarget !== 'string';
+
+    if (needsBackfill) {
       await updateDoc(userRef, {
         displayName,
         email,
-        preferredLanguage: prefs.preferredLanguage,
-        largeTextMode: prefs.largeTextMode,
+        preferredLanguage: hydrated.preferredLanguage,
+        defaultTranslationTarget: hydrated.defaultTranslationTarget,
+        largeTextMode: hydrated.largeTextMode,
+        darkMode: hydrated.darkMode,
+        localOnlyMode: hydrated.localOnlyMode,
         updatedAt: serverTimestamp(),
       });
     }
+
+    return hydrated;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateCloudUserPreferences(
+  user: User,
+  prefs: UserPreferences
+): Promise<void> {
+  const path = `users/${user.uid}`;
+  try {
+    const userRef = doc(db, 'users', user.uid);
+    await updateDoc(userRef, {
+      preferredLanguage: prefs.preferredLanguage,
+      defaultTranslationTarget: prefs.defaultTranslationTarget,
+      largeTextMode: prefs.largeTextMode,
+      darkMode: prefs.darkMode,
+      localOnlyMode: prefs.localOnlyMode,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+// --- Firestore Private Translation History ---
+export async function fetchCloudTranslationHistory(uid: string): Promise<TranslationHistoryItem[]> {
+  const path = `users/${uid}/translations`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'translations'),
+      where('userId', '==', uid),
+      limit(25)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        const rawTarget = String(data.targetLanguage ?? 'en');
+        return {
+          id: d.id,
+          detectedLanguage: String(data.detectedLanguage ?? 'Detected').slice(0, 60),
+          targetLanguage: isSupportedTranslationLanguage(rawTarget) ? rawTarget : 'en',
+          sourceSnippet: String(data.sourceSnippet ?? '').slice(0, 240),
+          translatedSnippet: String(data.translatedSnippet ?? '').slice(0, 400),
+          safetyToneNote: String(data.safetyToneNote ?? '').slice(0, 240),
+          createdAt: toIsoDate(data.createdAt),
+          source: 'cloud' as const,
+        };
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveCloudTranslationRecord(
+  uid: string,
+  rawSourceText: string,
+  result: TextTranslationResult
+): Promise<TranslationHistoryItem> {
+  const translationId = makeCleanId('trn');
+  const path = `users/${uid}/translations/${translationId}`;
+
+  // Strict privacy-first redaction & blueprint volumetric bounds
+  const sourceSnippet = (redactSensitiveInfo(rawSourceText.trim()).redactedText || 'Translated text').slice(0, 235);
+  const translatedSnippet = (redactSensitiveInfo(result.translatedText.trim()).redactedText || 'Translated output').slice(0, 395);
+  const detectedLanguage = (result.detectedLanguage || 'Detected').trim().slice(0, 58) || 'Detected';
+  const safetyToneNote = (result.safetyToneNote || '').trim().slice(0, 235);
+
+  try {
+    await setDoc(doc(db, 'users', uid, 'translations', translationId), {
+      userId: uid,
+      detectedLanguage,
+      targetLanguage: result.targetLanguage,
+      sourceSnippet,
+      translatedSnippet,
+      safetyToneNote,
+      createdAt: serverTimestamp(),
+    });
+
+    return {
+      id: translationId,
+      detectedLanguage,
+      targetLanguage: result.targetLanguage,
+      sourceSnippet,
+      translatedSnippet,
+      safetyToneNote,
+      createdAt: new Date().toISOString(),
+      source: 'cloud',
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteCloudTranslationRecord(
+  uid: string,
+  translationId: string
+): Promise<void> {
+  const path = `users/${uid}/translations/${translationId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'translations', translationId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

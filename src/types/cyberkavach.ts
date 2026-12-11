@@ -53,6 +53,25 @@ export interface AnalysisReport {
   analysisMode?: 'ai_hybrid' | 'local_only';
 }
 
+export interface UserPreferences {
+  preferredLanguage: SupportedLanguage;
+  defaultTranslationTarget: TranslationLanguageCode;
+  largeTextMode: boolean;
+  darkMode: boolean;
+  localOnlyMode: boolean;
+}
+
+export interface TranslationHistoryItem {
+  id: string;
+  detectedLanguage: string;
+  targetLanguage: TranslationLanguageCode;
+  sourceSnippet: string;
+  translatedSnippet: string;
+  safetyToneNote: string;
+  createdAt: string;
+  source: 'local' | 'cloud';
+}
+
 export interface ScanHistoryItem {
   id: string;
   scanType: ScanType;
