@@ -28,6 +28,7 @@ import {
   analyzeMessageHeuristics,
   analyzeQrPayload,
   analyzeUrlHeuristics,
+  buildOfflineHeuristicReport,
   classifyRiskLevel,
   type RiskLevel,
   type ScanType,
@@ -59,9 +60,25 @@ export async function analyzeDigitalContent(params: {
   content: string;
   language: SupportedLanguage;
   redactPii: boolean;
+  localOnly?: boolean;
 }): Promise<AnalysisReport> {
-  const { scanType, content, language, redactPii } = params;
+  const { scanType, content, language, redactPii, localOnly = false } = params;
   const trimmed = content.trim();
+
+  if (localOnly) {
+    const redaction = redactPii
+      ? redactSensitiveInfo(trimmed)
+      : { redactedText: trimmed, redactionCount: 0, detectedTypes: [] };
+    const offline = buildOfflineHeuristicReport(scanType, trimmed);
+    return {
+      scanType,
+      language,
+      ...offline,
+      redaction,
+      analyzedAt: new Date().toISOString(),
+      analysisMode: 'local_only',
+    };
+  }
 
   const response = await fetch('/api/analyze', {
     method: 'POST',
@@ -77,7 +94,10 @@ export async function analyzeDigitalContent(params: {
   const payload = await response.json().catch(() => ({ error: 'Invalid server response' }));
 
   if (response.ok) {
-    return payload as AnalysisReport;
+    return {
+      ...(payload as AnalysisReport),
+      analysisMode: 'ai_hybrid',
+    };
   }
 
   // Honest fallback: display exact upstream error banner alongside deterministic structural signals
@@ -131,6 +151,7 @@ export async function analyzeDigitalContent(params: {
     qrHeuristic,
     redaction,
     analyzedAt: new Date().toISOString(),
+    analysisMode: 'local_only',
     aiNotice:
       typeof payload.error === 'string'
         ? payload.error

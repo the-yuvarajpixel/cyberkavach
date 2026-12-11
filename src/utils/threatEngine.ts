@@ -359,12 +359,21 @@ export function analyzeMessageHeuristics(text: string): MessageHeuristicResult {
       severity: maxUrlScore >= 60 ? 'critical' : 'high',
       weight: added,
     });
+  } else if (extractedUrls.some((u) => u.protocol === 'http:')) {
+    score += 20;
+    signals.push({
+      id: 'embedded-insecure-http',
+      title: 'Unencrypted HTTP Link in Message',
+      detail: 'Contains a plain HTTP link without HTTPS encryption. Legitimate account portals always use HTTPS.',
+      severity: 'medium',
+      weight: 20,
+    });
   }
 
   // Urgency & Fear engineering
   const urgencyTerms = [
     'blocked', 'suspended', 'deactivated', 'frozen', 'immediately', 'within 24 hours',
-    'today only', 'urgent', 'final warning', 'last notice', 'electricity will be disconnected',
+    'today only', 'urgent', 'act now', 'final warning', 'last notice', 'electricity will be disconnected',
     'legal action', 'arrest warrant', 'customs seized', 'digital arrest', 'police case',
   ];
   const matchedUrgency = urgencyTerms.filter((t) => lower.includes(t));
@@ -410,8 +419,8 @@ export function analyzeMessageHeuristics(text: string): MessageHeuristicResult {
 
   // Reward / Lottery / Job / Cashback lures
   const lureTerms = [
-    'lottery', 'congratulations you won', 'won rs', 'won ₹', 'claim your prize',
-    'free gift', 'cashback', 'receive money', 'refund approved', 'part-time job',
+    'lottery', 'congratulations you won', 'won rs', 'won ₹', 'claim your prize', 'prize',
+    'reward', 'free gift', 'cashback', 'receive money', 'refund approved', 'part-time job',
     'earn daily', 'work from home', 'guaranteed return', 'double your money',
   ];
   const matchedLures = lureTerms.filter((t) => lower.includes(t));
@@ -639,3 +648,82 @@ export function mergeAiAndHeuristicScores(heuristicScore: number, aiScore: numbe
   }
   return Math.max(0, Math.min(100, blended));
 }
+
+export interface OfflineHeuristicReportData {
+  riskScore: number;
+  heuristicScore: number;
+  riskLevel: RiskLevel;
+  scamType: string;
+  verdictHeadline: string;
+  summary: string;
+  confidence: 'High' | 'Medium' | 'Low';
+  redFlags: Array<{
+    title: string;
+    explanation: string;
+    severity: ThreatSignal['severity'];
+  }>;
+  recommendedActions: string[];
+  heuristicSignals: ThreatSignal[];
+  urlHeuristic?: UrlInspectionResult;
+  msgHeuristic?: MessageHeuristicResult;
+  qrHeuristic?: QrInspectionResult;
+}
+
+/**
+ * Pure, zero-transmission browser-local heuristic evaluation for Offline / Local-Only mode.
+ */
+export function buildOfflineHeuristicReport(
+  scanType: ScanType,
+  content: string
+): OfflineHeuristicReportData {
+  const trimmed = content.trim();
+  const urlHeuristic = scanType === 'url' ? analyzeUrlHeuristics(trimmed) : undefined;
+  const msgHeuristic = scanType === 'message' ? analyzeMessageHeuristics(trimmed) : undefined;
+  const qrHeuristic = scanType === 'qr' ? analyzeQrPayload(trimmed) : undefined;
+  const score = urlHeuristic?.riskScore ?? msgHeuristic?.riskScore ?? qrHeuristic?.riskScore ?? 0;
+  const signals = urlHeuristic?.signals ?? msgHeuristic?.signals ?? qrHeuristic?.signals ?? [];
+  const riskLevel = classifyRiskLevel(score);
+
+  return {
+    riskScore: score,
+    heuristicScore: score,
+    riskLevel,
+    scamType:
+      msgHeuristic?.detectedCategory ??
+      (score >= 60
+        ? 'High-Risk Threat Pattern'
+        : score >= 35
+          ? 'Suspicious Pattern'
+          : 'Few Local Indicators'),
+    verdictHeadline:
+      score >= 60
+        ? 'High-Risk Indicators Detected — Do Not Proceed'
+        : score >= 35
+          ? 'Elevated Warning Signals — Verify Independently'
+          : 'Few Rule-Based Indicators Found',
+    summary:
+      'Analyzed entirely on your device using deterministic rules with zero network or AI transmission. A low score does not establish safety.',
+    confidence: signals.length >= 2 ? 'Medium' : 'Low',
+    redFlags: signals.map((s) => ({
+      title: s.title,
+      explanation: s.detail,
+      severity: s.severity,
+    })),
+    recommendedActions:
+      score >= 35
+        ? [
+            'Do not share OTPs, PINs, passwords, or card details.',
+            'Verify the request through an independently obtained official phone number or app.',
+            'Do not open links or scan payment QR codes sent by unverified contacts.',
+          ]
+        : [
+            'A low local indicator score does not guarantee safety—always verify unexpected requests independently.',
+            'Never enter your UPI PIN or share an OTP to receive money, refunds, or prizes.',
+          ],
+    heuristicSignals: signals,
+    urlHeuristic,
+    msgHeuristic,
+    qrHeuristic,
+  };
+}
+

@@ -5,6 +5,7 @@ import {
   analyzeMessageHeuristics,
   analyzeQrPayload,
   analyzeUrlHeuristics,
+  buildOfflineHeuristicReport,
   classifyRiskLevel,
   mergeAiAndHeuristicScores,
 } from './threatEngine';
@@ -92,4 +93,15 @@ test('classifyRiskLevel and mergeAiAndHeuristicScores preserve safety floor', ()
   // Even if AI returned a low score (20), a critical heuristic (90) must stay High+
   const merged = mergeAiAndHeuristicScores(90, 20);
   assert.ok(merged >= 75, `Expected safety floor >= 75, got ${merged}`);
+});
+
+test('buildOfflineHeuristicReport evaluates demo OTP + unencrypted HTTP sample locally with High risk', () => {
+  const demoSample = 'Urgent! Act now to verify your account and share your OTP at http://example.invalid';
+  const report = buildOfflineHeuristicReport('message', demoSample);
+  assert.ok(report.riskScore >= 60, `Expected >= 60, got ${report.riskScore}`);
+  assert.ok(report.riskLevel === 'High' || report.riskLevel === 'Critical');
+  assert.ok(report.heuristicSignals.some((s) => s.id === 'embedded-insecure-http'));
+  assert.ok(report.heuristicSignals.some((s) => s.id === 'urgency-pressure'));
+  assert.ok(report.heuristicSignals.some((s) => s.id === 'credential-request'));
+  assert.ok(report.summary.includes('zero network'));
 });

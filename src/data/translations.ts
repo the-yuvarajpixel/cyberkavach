@@ -265,6 +265,12 @@ export const SAMPLE_MESSAGES = [
       'Congratulations! You are selected for work from home part-time job. Earn daily Rs. 5000 to Rs. 8000 just by liking videos. Claim joining bonus now: https://bit.ly/daily-bonus-claim99',
   },
   {
+    id: 'quick-demo-otp',
+    label: 'OTP & HTTP Link Demo',
+    channel: 'SMS',
+    content: 'Urgent! Verify your account and share your OTP at http://example.invalid',
+  },
+  {
     id: 'legit-alert',
     label: 'Legitimate Bank Transaction Alert',
     channel: 'SMS',

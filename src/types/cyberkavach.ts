@@ -38,6 +38,7 @@ export interface AnalysisReport {
   redaction: RedactionResult;
   analyzedAt: string;
   aiNotice?: string;
+  analysisMode?: 'ai_hybrid' | 'local_only';
 }
 
 export interface ScanHistoryItem {
